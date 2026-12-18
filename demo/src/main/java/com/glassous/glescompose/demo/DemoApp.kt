@@ -229,8 +229,9 @@ private fun MainScreen(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val navigator = LocalSecondaryPageNavigator.current
     val collapseConnection = rememberNavigationDockCollapseConnection(dockCollapseState)
-    val currentPage = pagerState.currentPage
+    val currentPage = pagerState.targetPage
     val dockBottomMargin = navigationDockBottomMargin()
+    val dockBackdrop = rememberLayerBackdrop()
 
     val destinations = remember {
         listOf(
@@ -284,7 +285,9 @@ private fun MainScreen(
             ) {
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(dockBackdrop),
                     beyondViewportPageCount = 3,
                     userScrollEnabled = false,
                 ) { page ->
@@ -315,24 +318,26 @@ private fun MainScreen(
                         }
                     }
                 }
-                NavigationDock(
-                    destinations = destinations,
-                    selectedIndex = currentPage,
-                    onSelected = { index ->
-                        coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    collapseState = dockCollapseState,
-                    leadingAction = NavigationDockLeadingAction(
-                        glyph = Icons.Rounded.AutoAwesome,
-                        contentDescription = "打开共享图标页面",
-                        onClick = {
-                            navigator?.replace(DemoRoute.SharedAction, DemoOrigin.LEADING_ACTION)
+                CompositionLocalProvider(LocalRootBackdrop provides dockBackdrop) {
+                    NavigationDock(
+                        destinations = destinations,
+                        selectedIndex = currentPage,
+                        onSelected = { index ->
+                            coroutineScope.launch { pagerState.animateScrollToPage(index) }
                         },
-                        sharedOrigin = DemoOrigin.LEADING_ACTION,
-                    ),
-                    bottomMargin = dockBottomMargin,
-                )
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        collapseState = dockCollapseState,
+                        leadingAction = NavigationDockLeadingAction(
+                            glyph = Icons.Rounded.AutoAwesome,
+                            contentDescription = "打开共享图标页面",
+                            onClick = {
+                                navigator?.replace(DemoRoute.SharedAction, DemoOrigin.LEADING_ACTION)
+                            },
+                            sharedOrigin = DemoOrigin.LEADING_ACTION,
+                        ),
+                        bottomMargin = dockBottomMargin,
+                    )
+                }
             }
         }
     }

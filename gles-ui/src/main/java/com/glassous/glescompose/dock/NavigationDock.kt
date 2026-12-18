@@ -263,8 +263,8 @@ object NavigationDockDefaults {
     /** 跟随手指（快速、无回弹）。 */
     val TrackSpring = DockSpringSpec(stiffness = 12_000f, dampingRatio = 1f)
 
-    /** 落位（柔和回弹）。 */
-    val SettleSpring = DockSpringSpec(stiffness = 380f, dampingRatio = 0.66f)
+    /** 落位（平滑无回弹）。 */
+    val SettleSpring = DockSpringSpec(stiffness = 460f, dampingRatio = 0.92f)
 
     /** 按压抬起 / 回弹。 */
     val LiftSpring = DockSpringSpec(stiffness = 1_000f, dampingRatio = 0.70f)
