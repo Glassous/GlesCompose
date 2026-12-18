@@ -1,5 +1,8 @@
 package com.glassous.glescompose.demo
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,8 +66,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.glescompose.dock.NavigationDock
@@ -79,20 +84,27 @@ import com.glassous.glescompose.dock.rememberNavigationDockCollapseState
 import com.glassous.glescompose.drawer.GaussianDrawerLayout
 import com.glassous.glescompose.drawer.rememberGaussianDrawerColors
 import com.glassous.glescompose.drawer.rememberGaussianDrawerState
+import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.glescompose.glass.LocalRootBackdrop
 import com.glassous.glescompose.glass.SheetGlassSurface
+import com.glassous.glescompose.glass.rememberSolidColorBackdrop
 import com.glassous.glescompose.layout.LocalBottomContentInset
 import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.glescompose.motion.pressClickable
 import com.glassous.glescompose.navigation.LocalSecondaryPageNavigator
+import com.glassous.glescompose.navigation.LocalSharedTransitionScope
 import com.glassous.glescompose.navigation.SecondaryPageDestination
 import com.glassous.glescompose.navigation.SecondaryPageHost
 import com.glassous.glescompose.navigation.SecondarySharedOrigin
 import com.glassous.glescompose.navigation.SharedCardOriginContainer
 import com.glassous.glescompose.navigation.rememberSecondaryPageHostState
+import com.glassous.glescompose.panel.ChatPanelOverlay
+import com.glassous.glescompose.panel.ChatProfileHeader
+import com.glassous.glescompose.panel.chatPanelBackdrop
+import com.glassous.glescompose.panel.rememberChatPanelMotion
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.sheet.FloatingBottomSheetHost
 import com.glassous.glescompose.sheet.LocalFloatingBottomSheetHost
@@ -120,12 +132,15 @@ private sealed interface DemoRoute {
     data object LevelTwo : DemoRoute
     data object SharedAction : DemoRoute
     data object SidebarDetail : DemoRoute
+    data object PeekPanel : DemoRoute
+    data object ChatPanel : DemoRoute
 }
 
 @Composable
 fun DemoApp(
     darkTheme: Boolean,
-    onToggleDarkTheme: () -> Unit,
+    themeMode: DemoThemeMode,
+    onThemeModeChange: (DemoThemeMode) -> Unit,
 ) {
     val hostState = rememberFloatingBottomSheetHostState()
     val secondaryHostState = rememberSecondaryPageHostState(maxDepth = 4)
@@ -162,12 +177,12 @@ fun DemoApp(
                         main = {
                             MainScreen(
                                 darkTheme = darkTheme,
-                                onToggleDarkTheme = onToggleDarkTheme,
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 onToggleLiquidGlass = { liquidGlassEnabled = !liquidGlassEnabled },
                                 dockCollapseState = dockCollapseState,
                                 onOpenSheet = { showStandardSheet = true },
-                                suppressPeek = showStandardSheet,
                             )
                         }
                     ) { destination ->
@@ -201,12 +216,12 @@ fun DemoApp(
 @Composable
 private fun MainScreen(
     darkTheme: Boolean,
-    onToggleDarkTheme: () -> Unit,
+    themeMode: DemoThemeMode,
+    onThemeModeChange: (DemoThemeMode) -> Unit,
     liquidGlassEnabled: Boolean,
     onToggleLiquidGlass: () -> Unit,
     dockCollapseState: NavigationDockCollapseState,
     onOpenSheet: () -> Unit,
-    suppressPeek: Boolean = false,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val drawerState = rememberGaussianDrawerState()
@@ -214,14 +229,8 @@ private fun MainScreen(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val navigator = LocalSecondaryPageNavigator.current
     val collapseConnection = rememberNavigationDockCollapseConnection(dockCollapseState)
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val peekContentHeight = 88.dp
-    var peekVisible by remember { mutableStateOf(true) }
-
     val currentPage = pagerState.currentPage
-    val showPeek = currentPage == 1 && peekVisible && !suppressPeek
-    val dockBottomMargin = navigationDockBottomMargin() +
-        if (showPeek) peekContentHeight + navBarBottom else 0.dp
+    val dockBottomMargin = navigationDockBottomMargin()
 
     val destinations = remember {
         listOf(
@@ -252,7 +261,9 @@ private fun MainScreen(
                             drawerState.close()
                         }
                     },
-                    onToggleDarkTheme = onToggleDarkTheme,
+                    onToggleDarkTheme = {
+                        onThemeModeChange(if (darkTheme) DemoThemeMode.Light else DemoThemeMode.Dark)
+                    },
                     onToggleLiquidGlass = onToggleLiquidGlass,
                     onOpenSheet = {
                         coroutineScope.launch { drawerState.close() }
@@ -287,11 +298,17 @@ private fun MainScreen(
                             )
 
                             1 -> ComponentsTab(
-                                darkTheme = darkTheme,
-                                onToggleDarkTheme = onToggleDarkTheme,
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 onToggleLiquidGlass = onToggleLiquidGlass,
                                 onOpenSheet = onOpenSheet,
+                                onOpenPeekPage = {
+                                    navigator?.replace(DemoRoute.PeekPanel, DemoOrigin.PEEK_PANEL)
+                                },
+                                onOpenChatPanelPage = {
+                                    navigator?.replace(DemoRoute.ChatPanel, DemoOrigin.CHAT_PANEL)
+                                },
                             )
 
                             else -> EdgeTab()
@@ -316,25 +333,6 @@ private fun MainScreen(
                     ),
                     bottomMargin = dockBottomMargin,
                 )
-                if (showPeek) {
-                    PeekableFloatingBottomSheet(
-                        visible = true,
-                        peekContentHeight = peekContentHeight,
-                        header = { isExpanded, toggle ->
-                            PeekDemoHeader(
-                                isExpanded = isExpanded,
-                                toggle = toggle,
-                                title = "常驻 Peek 面板",
-                            )
-                        },
-                        content = { fraction ->
-                            PeekDemoContent(
-                                expandFraction = fraction,
-                                onOpenSheet = onOpenSheet,
-                            )
-                        },
-                    )
-                }
             }
         }
     }
@@ -445,14 +443,17 @@ private fun HomeTab(
 
 @Composable
 private fun ComponentsTab(
-    darkTheme: Boolean,
-    onToggleDarkTheme: () -> Unit,
+    themeMode: DemoThemeMode,
+    onThemeModeChange: (DemoThemeMode) -> Unit,
     liquidGlassEnabled: Boolean,
     onToggleLiquidGlass: () -> Unit,
     onOpenSheet: () -> Unit,
+    onOpenPeekPage: () -> Unit,
+    onOpenChatPanelPage: () -> Unit,
 ) {
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
+    val solidBackdrop = rememberSolidColorBackdrop(MaterialTheme.colorScheme.background)
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -482,6 +483,38 @@ private fun ComponentsTab(
                 }
             }
             item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "主题模式",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "左右拖动或点击切换，液态玻璃轨道与透镜支持果冻拉伸与越界回弹",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        CompositionLocalProvider(LocalPageContentBackdrop provides solidBackdrop) {
+                            LiquidGlassSegmentedControl(
+                                options = DemoThemeMode.entries.map { it to it.label },
+                                selected = themeMode,
+                                onSelect = onThemeModeChange,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            item {
                 ToggleRow(
                     title = "液态玻璃",
                     subtitle = "关闭后所有玻璃表面回退为不透明纯色",
@@ -490,11 +523,29 @@ private fun ComponentsTab(
                 )
             }
             item {
-                ToggleRow(
-                    title = "深色模式",
-                    subtitle = "切换亮 / 暗配色方案",
-                    checked = darkTheme,
-                    onCheckedChange = { onToggleDarkTheme() },
+                Text(
+                    text = "独立演示页",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            item {
+                DemoPageEntryCard(
+                    origin = DemoOrigin.CHAT_PANEL,
+                    title = "聊天面板",
+                    subtitle = "点击头像昵称展开，上滑钉顶，下滑恢复与预测性返回",
+                    colors = listOf(Color(0xFF4F46E5), Color(0xFF9333EA)),
+                    onClick = onOpenChatPanelPage,
+                )
+            }
+            item {
+                DemoPageEntryCard(
+                    origin = DemoOrigin.PEEK_PANEL,
+                    title = "常驻 Peek 面板",
+                    subtitle = "折叠缩入底边，上拉展开为四边悬浮玻璃卡片",
+                    colors = listOf(Color(0xFF00897B), Color(0xFF26C6DA)),
+                    onClick = onOpenPeekPage,
                 )
             }
             items(4) { index ->
@@ -505,6 +556,47 @@ private fun ComponentsTab(
                         0 -> listOf(Color(0xFF3949AB), Color(0xFF5C6BC0))
                         else -> listOf(Color(0xFFFFA726), Color(0xFFFFCA28))
                     },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DemoPageEntryCard(
+    origin: SecondarySharedOrigin,
+    title: String,
+    subtitle: String,
+    colors: List<Color>,
+    onClick: () -> Unit,
+) {
+    SharedCardOriginContainer(
+        origin = origin,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) { titleModifier ->
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(108.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(colors))
+                .pressClickable(onClick = onClick)
+                .padding(18.dp),
+        ) {
+            Column(modifier = Modifier.align(Alignment.BottomStart)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = titleModifier,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    color = Color.White.copy(alpha = 0.86f),
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
@@ -808,6 +900,16 @@ private fun DemoSecondaryPage(
             onOpenSheet = onOpenSheet,
         )
 
+        DemoRoute.PeekPanel -> PeekPanelPage(
+            onBack = { navigator.pop() },
+            onOpenSheet = onOpenSheet,
+        )
+
+        DemoRoute.ChatPanel -> ChatPanelPage(
+            onBack = { navigator.pop() },
+            onOpenSheet = onOpenSheet,
+        )
+
         else -> Unit
     }
 }
@@ -1087,6 +1189,227 @@ private fun SharedActionPage(
                         onOpenSheet = onOpenSheet,
                     )
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PeekPanelPage(
+    onBack: () -> Unit,
+    onOpenSheet: () -> Unit,
+) {
+    val bottomInset = LocalBottomContentInset.current
+    PageBackdropBox(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            FixedPageTopBar(
+                title = "常驻 Peek 面板",
+                onBack = onBack,
+            )
+        },
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = pageTopBarTopPadding(),
+                bottom = bottomInset + 180.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                SampleCard(
+                    title = "常驻 Peek 面板演示页",
+                    subtitle = "折叠态仅露出顶部把手与标题区，上拉展开为四边悬浮玻璃卡片",
+                    colors = listOf(Color(0xFF00897B), Color(0xFF26C6DA)),
+                )
+            }
+            items(8) { index ->
+                SampleCard(
+                    title = "背景滚动内容 ${index + 1}",
+                    subtitle = "供 Peek 玻璃卡片实时采样下方页面",
+                    colors = listOf(Color(0xFF5E35B1), Color(0xFF7E57C2)),
+                )
+            }
+        }
+        PeekableFloatingBottomSheet(
+            visible = true,
+            peekContentHeight = 88.dp,
+            header = { isExpanded, toggle ->
+                PeekDemoHeader(
+                    isExpanded = isExpanded,
+                    toggle = toggle,
+                    title = "常驻 Peek 面板",
+                )
+            },
+            content = { fraction ->
+                PeekDemoContent(
+                    expandFraction = fraction,
+                    onOpenSheet = onOpenSheet,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun ChatPanelPage(
+    onBack: () -> Unit,
+    onOpenSheet: () -> Unit,
+) {
+    val sharedScope = LocalSharedTransitionScope.current ?: return
+    val bottomInset = LocalBottomContentInset.current
+    val scheme = MaterialTheme.colorScheme
+    var panelOpen by rememberSaveable { mutableStateOf(false) }
+    val motion = rememberChatPanelMotion(open = panelOpen, onDismiss = { panelOpen = false })
+
+    val avatar: @Composable (Modifier) -> Unit = { modifier ->
+        Image(
+            painter = painterResource(R.drawable.ic_gles_logo),
+            contentDescription = "GlesCompose",
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 顶栏与页面内容一起进入 backdrop，展开头像时整页（含顶栏）都会景深缩放与模糊。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .chatPanelBackdrop(motion),
+        ) {
+            PageBackdropBox(
+                modifier = Modifier.fillMaxSize(),
+                topBar = {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FixedPageTopBar(
+                            title = "聊天面板",
+                            onBack = onBack,
+                        )
+                        // 头部放在内容录制层外，液态玻璃昵称可安全采样下方滚动内容。
+                        ChatProfileHeader(
+                            motion = motion,
+                            sharedTransitionScope = sharedScope,
+                            title = "GlesCompose",
+                            onOpen = { panelOpen = true },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = pageTopBarTopPadding()),
+                            avatar = avatar,
+                        )
+                    }
+                },
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = pageTopBarTopPadding(extra = 118.dp),
+                        bottom = bottomInset + 24.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = scheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "点击上方的头像或昵称",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "头像与昵称会共享展开到面板顶栏：上滑钉顶为全屏页面，下滑恢复大头像，继续下拉或系统返回可收起面板。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        Button(
+                            onClick = onOpenSheet,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("打开悬浮 BottomSheet")
+                        }
+                    }
+                    items(20) { index ->
+                        NeutralDemoItem(index)
+                    }
+                }
+            }
+        }
+        motion.transition.AnimatedVisibility(
+            visible = { it },
+            enter = EnterTransition.None,
+            exit = ExitTransition.None,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ChatPanelOverlay(
+                motion = motion,
+                sharedTransitionScope = sharedScope,
+                title = "GlesCompose",
+                avatar = avatar,
+                onDismiss = { panelOpen = false },
+            ) {
+                NeutralDemoList(bottomPadding = bottomInset)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeutralDemoList(bottomPadding: Dp) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomPadding + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(30) { index ->
+            NeutralDemoItem(index)
+        }
+    }
+}
+
+@Composable
+private fun NeutralDemoItem(index: Int) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = scheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "列表内容 ${index + 1}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = "中性占位内容，用于验证面板滚动、头部折叠与返回手势。",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
             )
         }
     }

@@ -66,6 +66,13 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF690005),
 )
 
+/** 演示 App 主题模式：系统 / 浅色 / 深色。 */
+enum class DemoThemeMode(val label: String) {
+    System("系统"),
+    Light("浅色"),
+    Dark("深色"),
+}
+
 /** 演示 App 主题，支持亮 / 暗两种 Material Expressive 配色。 */
 @Composable
 fun DemoTheme(

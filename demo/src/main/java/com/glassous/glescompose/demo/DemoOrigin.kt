@@ -16,7 +16,9 @@ enum class DemoOrigin(
     LEVEL_ONE("demo_card_level_one", "demo_title_level_one", 24.dp),
     LEVEL_TWO("demo_card_level_two", "demo_title_level_two", 20.dp),
     LEADING_ACTION("demo_card_leading_action", null, 28.dp, scaleOriginContent = false),
-    SIDEBAR_DETAIL("demo_card_sidebar_detail", "demo_title_sidebar_detail", 12.dp);
+    SIDEBAR_DETAIL("demo_card_sidebar_detail", "demo_title_sidebar_detail", 12.dp),
+    PEEK_PANEL("demo_card_peek_panel", "demo_title_peek_panel", 20.dp),
+    CHAT_PANEL("demo_card_chat_panel", "demo_title_chat_panel", 20.dp);
 
     override val id: String get() = name
 }

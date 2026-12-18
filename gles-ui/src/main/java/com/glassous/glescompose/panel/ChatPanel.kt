@@ -1,0 +1,488 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
+package com.glassous.glescompose.panel
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
+import com.glassous.glescompose.glass.LocalPageContentBackdrop
+import com.glassous.glescompose.glass.glassSurface
+import com.glassous.glescompose.glass.isDarkSurface
+import com.glassous.glescompose.layout.LocalTopContentInset
+import com.glassous.glescompose.navigation.LocalSecondaryHostDepth
+import com.glassous.glescompose.navigation.SecondaryPageSurface
+import com.glassous.glescompose.topbar.GlassTopBarIconButton
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlin.math.roundToInt
+
+/** 聊天主页头像 / 昵称与面板顶栏共享元素所用的键。 */
+object ChatPanelKeys {
+    const val Avatar = "gles_chat_panel_avatar"
+    const val Name = "gles_chat_panel_name"
+}
+
+/** 头像与昵称共享边界形变规格：与全局共享转场弹簧保持一致。 */
+val ChatPanelBoundsTransform = BoundsTransform { _, _ ->
+    spring<Rect>(
+        dampingRatio = 0.88f,
+        stiffness = 420f,
+        visibilityThreshold = Rect(4f, 4f, 4f, 4f),
+    )
+}
+
+/**
+ * 聊天页头像 + 昵称入口（居中纵排），昵称使用液态玻璃胶囊。
+ *
+ * 必须放在 [SharedTransitionScope] 内并与面板的
+ * `motion.transition.AnimatedVisibility { ChatPanelOverlay(...) }` 配合使用：
+ * - 点击后打开面板，头像以 `sharedElement`、昵称以 `sharedBounds` 连续飞行到面板顶栏；
+ * - 面板打开期间自身隐藏，返回 / 下滑收起时从面板顶栏飞回原位。
+ */
+@Composable
+fun ChatProfileHeader(
+    motion: ChatPanelMotion,
+    sharedTransitionScope: SharedTransitionScope,
+    title: String,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    avatar: @Composable (Modifier) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val isDark = isDarkSurface()
+    val surface = if (isDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest
+    val line = scheme.outlineVariant
+
+    motion.transition.AnimatedVisibility(
+        visible = { !it },
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
+        modifier = modifier,
+    ) {
+        val avatarSharedModifier = with(sharedTransitionScope) {
+            Modifier.sharedElement(
+                sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Avatar),
+                animatedVisibilityScope = this@AnimatedVisibility,
+                boundsTransform = ChatPanelBoundsTransform,
+                zIndexInOverlay = 2f,
+            )
+        }
+        val nameSharedModifier = with(sharedTransitionScope) {
+            Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Name),
+                animatedVisibilityScope = this@AnimatedVisibility,
+                boundsTransform = ChatPanelBoundsTransform,
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                zIndexInOverlay = 2f,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onOpen,
+                )
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = avatarSharedModifier
+                    .size(60.dp)
+                    .clip(CircleShape)
+                    .background(surface)
+                    .border(1.dp, line, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                avatar(Modifier.fillMaxSize())
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            ChatNicknamePill(
+                name = title,
+                modifier = nameSharedModifier,
+                fontSize = 15.5.sp,
+            )
+        }
+    }
+}
+
+/**
+ * 聊天面板浮层（点击头像 / 昵称后展开的整页）：
+ * - 与 [ChatProfileHeader] 通过同一组头像 / 昵称共享元素连续过渡；
+ * - 面板头部在展开态为大头像纵排，上滑或滚动时压缩为紧凑顶栏并固定在顶部，
+ *   贴顶后的顶栏高度、液态玻璃返回键与底部羽化与 demo 通用顶栏一致；
+ * - 下滑先恢复大头像，继续下拉触发预测性返回（跟手缩小 / 圆角 / 背景景深），松手收起面板；
+ * - 面板打开时对背后页面内容应用 [chatPanelBackdrop] 景深与渐进模糊；
+ * - 下方内容完全由调用方通过 [content] 提供，不内置步骤 / 文件切换等业务功能。
+ */
+@Composable
+fun AnimatedVisibilityScope.ChatPanelOverlay(
+    motion: ChatPanelMotion,
+    sharedTransitionScope: SharedTransitionScope,
+    title: String,
+    avatar: @Composable (Modifier) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onEditAvatar: (() -> Unit)? = null,
+    onEditName: (() -> Unit)? = null,
+    content: @Composable () -> Unit = {},
+) {
+    val scheme = MaterialTheme.colorScheme
+    val isDark = isDarkSurface()
+    val canvas = scheme.background
+    val surface = if (isDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
+    val line = scheme.outlineVariant
+    val topInset = LocalTopContentInset.current
+    val topInsetPx = with(LocalDensity.current) { topInset.toPx() }
+    val topBarHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
+    // 面板内容层单独录制，供顶栏昵称胶囊与液态玻璃返回键采样；头部位于录制层外，避免自采样循环。
+    val panelBackdrop = rememberLayerBackdrop()
+
+    val avatarSharedModifier = with(sharedTransitionScope) {
+        Modifier.sharedElement(
+            sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Avatar),
+            animatedVisibilityScope = this@ChatPanelOverlay,
+            boundsTransform = ChatPanelBoundsTransform,
+            zIndexInOverlay = 2f,
+        )
+    }
+    val nameSharedModifier = with(sharedTransitionScope) {
+        Modifier.sharedBounds(
+            sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Name),
+            animatedVisibilityScope = this@ChatPanelOverlay,
+            boundsTransform = ChatPanelBoundsTransform,
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+            zIndexInOverlay = 2f,
+        )
+    }
+    val pinned = motion.pinned
+    val expanded = 1f - motion.collapse
+    val headerHeight = 56.dp + ChatHeaderRange * expanded
+    val fadeHeight = 64.dp * expanded
+    val fadePx = with(LocalDensity.current) { fadeHeight.toPx() }
+    val cardBackground = remember(fadePx, canvas) {
+        Brush.verticalGradient(
+            0f to canvas.copy(alpha = 0f),
+            0.2f to canvas.copy(alpha = 0.08f),
+            0.5f to canvas.copy(alpha = 0.50f),
+            0.8f to canvas.copy(alpha = 0.92f),
+            1f to canvas,
+            endY = fadePx.coerceAtLeast(1f),
+        )
+    }
+    val bodyDrag = rememberDraggableState { delta -> motion.drag(delta) }
+    val headerDrag = rememberDraggableState { delta -> motion.drag(delta, fromBody = false) }
+
+    CompositionLocalProvider(LocalPageContentBackdrop provides panelBackdrop) {
+        // 与次级页使用同一个窗口变换。贴顶前窗口透明，只有下半部分滑出。
+        SecondaryPageSurface(
+            hostLevel = LocalSecondaryHostDepth.current,
+            floating = !pinned,
+            predictiveProgress = { motion.back.value.coerceIn(0f, 1f) * motion.amount },
+            predictiveSwipeEdge = motion.edge,
+            predictiveTouchYOffsetPx = { motion.touchY * motion.amount },
+            modifier = modifier.graphicsLayer {
+                if (pinned) {
+                    alpha = motion.amount
+                    scaleX = 0.90f + 0.10f * motion.amount
+                    scaleY = scaleX
+                }
+            },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(motion),
+            ) {
+                // 内容层单独录制，头部在其外部绘制，玻璃采样不会形成自引用循环。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind { drawRect(canvas, alpha = motion.collapse * motion.amount) }
+                        .layerBackdrop(panelBackdrop),
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .draggable(
+                                state = bodyDrag,
+                                orientation = Orientation.Vertical,
+                                enabled = motion.dragEnabled,
+                                onDragStopped = { motion.settle(it) },
+                            ),
+                    ) {
+                        // 让渐变延伸到昵称背后，保留原先的头像、昵称和首行位置。
+                        Spacer(Modifier.statusBarsPadding().height(headerHeight - fadeHeight))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    if (!pinned) {
+                                        val remaining = 1f - motion.amount
+                                        translationY = size.height * remaining
+                                        alpha = motion.amount
+                                        val radius = 4.dp.toPx() * remaining
+                                        renderEffect = if (radius > 0.5f) {
+                                            BlurEffect(radius, radius, TileMode.Decal)
+                                        } else {
+                                            null
+                                        }
+                                    }
+                                }
+                                // 渐变和卡片共用位移、透明度与模糊，入场和返回时不会在头像下方留下横带。
+                                .background(cardBackground)
+                                .padding(top = fadeHeight),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                                content()
+                            }
+                        }
+                    }
+                    // 贴顶后模拟 demo 通用顶栏的底边羽化，让下方列表顶部柔和融入顶栏。
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(topInset + 56.dp + 16.dp)
+                            .graphicsLayer {
+                                alpha = (((motion.collapse - 0.6f) / 0.4f).coerceIn(0f, 1f)) * motion.amount
+                            }
+                            .drawBehind {
+                                val headerBottom = topInsetPx + topBarHeightPx
+                                drawRect(canvas, size = Size(size.width, headerBottom))
+                                val fadeSize = (size.height - headerBottom).coerceAtLeast(0.01f)
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(canvas, canvas.copy(alpha = 0f)),
+                                        startY = headerBottom,
+                                        endY = size.height,
+                                    ),
+                                    topLeft = Offset(0f, headerBottom),
+                                    size = Size(size.width, fadeSize),
+                                )
+                            },
+                    )
+                }
+                ChatPanelHeader(
+                    motion = motion,
+                    modifier = Modifier.draggable(
+                        state = headerDrag,
+                        orientation = Orientation.Vertical,
+                        enabled = motion.dragEnabled,
+                        onDragStopped = { motion.settle(it) },
+                    ),
+                    height = headerHeight - 20.dp * expanded,
+                    avatarModifier = avatarSharedModifier,
+                    nameModifier = nameSharedModifier,
+                    title = title,
+                    avatar = avatar,
+                    onEditAvatar = onEditAvatar,
+                    onEditName = onEditName,
+                    onDismiss = onDismiss,
+                    surface = surface,
+                    line = line,
+                )
+            }
+        }
+    }
+}
+
+/** 只布局一次头像和昵称。由同一对共享元素从居中纵排连续过渡到紧凑标题栏。 */
+@Composable
+private fun ChatPanelHeader(
+    motion: ChatPanelMotion,
+    modifier: Modifier,
+    height: Dp,
+    avatarModifier: Modifier,
+    nameModifier: Modifier,
+    title: String,
+    avatar: @Composable (Modifier) -> Unit,
+    onEditAvatar: (() -> Unit)?,
+    onEditName: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    surface: androidx.compose.ui.graphics.Color,
+    line: androidx.compose.ui.graphics.Color,
+) {
+    val t = motion.collapse
+    val avatarSize = lerp(96.dp, 36.dp, t)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clickable(
+                enabled = !motion.pinned,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .statusBarsPadding()
+            .height(height),
+    ) {
+        Layout(
+            modifier = Modifier.fillMaxSize(),
+            content = {
+                Box(
+                    modifier = avatarModifier
+                        .size(avatarSize)
+                        .clip(CircleShape)
+                        .background(surface)
+                        .border(1.dp, line, CircleShape)
+                        .then(if (onEditAvatar != null) Modifier.clickable(onClick = onEditAvatar) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    avatar(Modifier.fillMaxSize())
+                }
+                ChatNicknamePill(
+                    name = title,
+                    modifier = nameModifier.widthIn(max = 260.dp),
+                    fontSize = lerp(22.sp, 18.sp, t),
+                    horizontalPadding = lerp(14.dp, 10.dp, t),
+                    verticalPadding = lerp(5.dp, 2.dp, t),
+                    maxWidth = 220.dp,
+                    onClick = onEditName,
+                )
+            },
+        ) { children, constraints ->
+            val width = constraints.maxWidth
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val avatarPlaceable = children[0].measure(loose)
+            val inset = lerp(32.dp, 132.dp, t)
+            val name = children[1].measure(loose.copy(maxWidth = (width - inset.roundToPx()).coerceAtLeast(0)))
+            layout(width, constraints.maxHeight) {
+                // 先让头像向返回键右侧靠拢，再让昵称升到同行，避免中途重叠。
+                val xProgress = 1f - (1f - t) * (1f - t) * (1f - t)
+                fun x(childWidth: Int, end: Dp): Int {
+                    val start = (width - childWidth) / 2f
+                    return (start + (end.toPx() - start) * xProgress).roundToInt()
+                }
+                avatarPlaceable.placeRelative(x(avatarPlaceable.width, 68.dp), lerp(24.dp, 10.dp, t).roundToPx())
+                val y = 132.dp.toPx() * (1f - t) + (28.dp.toPx() - name.height / 2f) * t
+                val nameX = x(name.width, 106.dp).coerceAtMost((width - name.width).coerceAtLeast(0))
+                val nameY = (y + 44.dp.toPx() * t * (1f - t)).roundToInt()
+                name.placeRelative(nameX, nameY.coerceAtMost((constraints.maxHeight - name.height).coerceAtLeast(0)))
+            }
+        }
+        AnimatedVisibility(
+            visible = motion.pinned,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(90)),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 6.dp),
+        ) {
+            // 与 demo 通用固定顶栏一致的液态玻璃圆形返回键（同行 56dp 高度居中）。
+            GlassTopBarIconButton(
+                onClick = onDismiss,
+                size = 44.dp,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 液态玻璃昵称胶囊：采样页面内容 backdrop，不可用时回退为不透明胶囊。 */
+@Composable
+private fun ChatNicknamePill(
+    name: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 15.5.sp,
+    horizontalPadding: Dp = 14.dp,
+    verticalPadding: Dp = 4.dp,
+    maxWidth: Dp = 200.dp,
+    onClick: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val isDark = isDarkSurface()
+    val surface = if (isDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest
+    val line = scheme.outlineVariant
+    val backdrop = LocalPageContentBackdrop.current
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .glassSurface(
+                backdrop = backdrop,
+                shape = { CircleShape },
+                tintColor = surface.copy(alpha = 0.80f),
+                blurRadius = 10.dp,
+                refractionHeight = 8.dp,
+                refractionAmount = 16.dp,
+                depthEffect = true,
+                chromaticAberration = true,
+            )
+            .border(0.5.dp, line.copy(alpha = 0.65f), CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = name,
+            fontSize = fontSize,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = maxWidth),
+        )
+    }
+}

@@ -16,7 +16,8 @@ GlesCompose 是一套面向 Android Jetpack Compose 的共享 UI 组件库与演
 | 能力 | 包 / 入口 | 说明 |
 | --- | --- | --- |
 | 动效令牌与交互 | `motion` · `GlesMotion`、`pressClickable`、`rememberResettableSpring` | 统一时长、缓动、弹簧与共享边界形变规格，可逐帧重定向的弹簧值 |
-| 液态玻璃基础设施 | `glass` · `glassSurface`、`sheetInnerGlass`、`SheetGlassSurface`、`LiquidGlassSwitch` | 基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 的采样与折射；API 30 或关闭开关时回退纯色表面；液态玻璃开关支持按压 / 拖拽形变 |
+| 液态玻璃基础设施 | `glass` · `glassSurface`、`sheetInnerGlass`、`SheetGlassSurface`、`LiquidGlassSwitch`、`LiquidGlassSegmentedControl` | 基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 的采样与折射；API 30 或关闭开关时回退纯色表面；开关支持按压 / 拖拽形变；分段控件为左右切换滑块（玻璃轨道 + 透镜滑块、果冻拉伸与越界回弹） |
+| 聊天面板 | `panel` · `ChatProfileHeader`、`ChatPanelOverlay`、`rememberChatPanelMotion`、`chatPanelBackdrop` | 聊天页头像 / 液态玻璃昵称共享元素展开到面板顶栏；上滑把头部压缩并钉顶为全屏页面，下滑恢复大头像，继续下拉或系统返回触发预测性返回收起；面板打开时整页（含顶栏）轻微缩放、叠黑与渐进模糊；面板内容完全由插槽提供 |
 | 悬浮 BottomSheet | `sheet` · `FloatingBottomSheet`、`FloatingBottomSheetHost`、`PeekableFloatingBottomSheet` | 拖拽停靠、半展开 / 全展开、常驻 Peek 形态、同心圆角、内部玻璃卡片 |
 | 次级页面与共享元素 | `navigation` · `SecondaryPageHost`、`SecondaryPageSurface`、`SharedCardOriginContainer` | 多级页面栈（父页常驻）、容器 / 标题共享转场、两阶段预测性返回、下层主页景深 |
 | 悬浮导航坞 | `dock` · `NavigationDock` | 可拖拽 lens、越界橡皮筋、按压膨胀、手动折叠（自动折叠可选且默认关闭）、玻璃、平板竖排与 leadingAction 共享入口 |
@@ -35,10 +36,11 @@ GlesCompose/
 │  └─ src/main/java/com/glassous/glescompose/
 │     ├─ dock/                # NavigationDock
 │     ├─ drawer/              # GaussianDrawer
-│     ├─ glass/               # GlassBackdrop
+│     ├─ glass/               # GlassBackdrop、LiquidGlassSwitch、LiquidGlassSegmentedControl
 │     ├─ layout/              # GlesInsets、InteractionModifiers
 │     ├─ motion/              # GlesMotion、ResettableSpring
 │     ├─ navigation/          # SecondarySharedTransition、SecondaryPageSurface、SecondaryPageHost
+│     ├─ panel/               # ChatPanelMotion、ChatPanel
 │     ├─ sheet/               # FloatingBottomSheet
 │     └─ topbar/              # EdgeFeather、TopBar、CollapsibleTopBar
 └─ demo/                      # 演示 App
