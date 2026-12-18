@@ -16,11 +16,10 @@ GlesCompose 是一套面向 Android Jetpack Compose 的共享 UI 组件库与演
 | 能力 | 包 / 入口 | 说明 |
 | --- | --- | --- |
 | 动效令牌与交互 | `motion` · `GlesMotion`、`pressClickable`、`rememberResettableSpring` | 统一时长、缓动、弹簧与共享边界形变规格，可逐帧重定向的弹簧值 |
-| 液态玻璃基础设施 | `glass` · `glassSurface`、`sheetInnerGlass`、`SheetGlassSurface` | 基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 的采样与折射；API 30 或关闭开关时回退纯色表面 |
+| 液态玻璃基础设施 | `glass` · `glassSurface`、`sheetInnerGlass`、`SheetGlassSurface`、`LiquidGlassSwitch` | 基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 的采样与折射；API 30 或关闭开关时回退纯色表面；液态玻璃开关支持按压 / 拖拽形变 |
 | 悬浮 BottomSheet | `sheet` · `FloatingBottomSheet`、`FloatingBottomSheetHost`、`PeekableFloatingBottomSheet` | 拖拽停靠、半展开 / 全展开、常驻 Peek 形态、同心圆角、内部玻璃卡片 |
 | 次级页面与共享元素 | `navigation` · `SecondaryPageHost`、`SecondaryPageSurface`、`SharedCardOriginContainer` | 多级页面栈（父页常驻）、容器 / 标题共享转场、两阶段预测性返回、下层主页景深 |
-| 悬浮导航坞 | `dock` · `NavigationDock` | 可拖拽 lens、越界橡皮筋、按压膨胀、折叠、玻璃、平板竖排与 leadingAction 共享入口 |
-| 单手动作坞 | `dock` · `OneHandedActionDock`、`OneHandedActionButton`、`OneHandedBackDock` | 拇指舒适区圆形动作按钮，支持左右停靠与液态玻璃 / 实心回退 |
+| 悬浮导航坞 | `dock` · `NavigationDock` | 可拖拽 lens、越界橡皮筋、按压膨胀、手动折叠（自动折叠可选且默认关闭）、玻璃、平板竖排与 leadingAction 共享入口 |
 | 渐进高斯模糊侧栏 | `drawer` · `GaussianDrawerLayout`、`GaussianDrawerState` | 多级渐进模糊（左侧先失焦）、前景滑入失焦、手势与预测性返回、配色解耦 |
 | 顶栏与边缘羽化 | `topbar` · `FixedPageTopBar`、`CollapsibleTopBar`、`GlassTopBarIconButton`、`EdgeFeather` | 固定顶栏、单 Text FLIP 折叠顶栏、滚动感知返回键、4 段渐隐与余弦缓动遮罩 |
 | 布局与 Insets | `layout` · `LocalTopContentInset`、`LocalBottomContentInset`、`isTabletDevice` | 统一内容安全边距与平板判定 |
@@ -34,7 +33,7 @@ GlesCompose/
 ├─ gradle/libs.versions.toml  # 版本目录
 ├─ gles-ui/                   # 共享 Compose UI 库
 │  └─ src/main/java/com/glassous/glescompose/
-│     ├─ dock/                # NavigationDock、OneHandedDock
+│     ├─ dock/                # NavigationDock
 │     ├─ drawer/              # GaussianDrawer
 │     ├─ glass/               # GlassBackdrop
 │     ├─ layout/              # GlesInsets、InteractionModifiers
@@ -202,7 +201,8 @@ GaussianDrawerLayout(
     state = drawerState,
     colors = rememberGaussianDrawerColors(),
     drawerContent = { bodyModifier, footerModifier ->
-        // 背景已原地渐进失焦，这里绘制侧栏面板与列表 / 底部操作区
+        // 背景已原地渐进失焦；侧栏内容保持透明、全宽叠在模糊背景之上，
+        // bodyModifier / footerModifier 分别挂在主体与底部操作区
     },
 ) {
     // 主界面内容（含 Pager 与 Dock）
@@ -217,7 +217,6 @@ GaussianDrawerLayout(
 CollapsibleTopBar(
     title = "折叠顶栏页面",
     onBack = { navigator.pop() },
-    overlay = { OneHandedBackDock(onBack = { navigator.pop() }) },
 ) { contentTopPadding ->
     LazyColumn(
         contentPadding = PaddingValues(top = contentTopPadding + 12.dp),

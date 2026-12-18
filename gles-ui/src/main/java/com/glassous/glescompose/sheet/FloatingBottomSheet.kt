@@ -1428,6 +1428,8 @@ fun PeekableFloatingBottomSheet(
             val sheetOffset = remember { Animatable(collapsedOffsetPx) }
             var isExpanded by remember { mutableStateOf(false) }
             var isDraggingSheet by remember { mutableStateOf(false) }
+            val backProgress = remember { Animatable(0f) }
+            var backSwipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
             val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
 
             LaunchedEffect(collapsedOffsetPx) {
@@ -1463,7 +1465,27 @@ fun PeekableFloatingBottomSheet(
                 animateSheetTo(shouldExpand)
             }
 
+            // 展开态下的系统返回：与 FloatingBottomSheet 一致，跟手缩放 / 下沉 / 遮罩衰减，
+            // 松手确认后收回常驻 Peek 折叠态，取消则弹回展开态。
+            PredictiveBackHandler(enabled = isExpanded) { progressFlow ->
+                try {
+                    progressFlow.collect { backEvent ->
+                        backSwipeEdge = backEvent.swipeEdge
+                        backProgress.snapTo(backEvent.progress.coerceIn(0f, 1f))
+                    }
+                    animateSheetTo(false)
+                    coroutineScope.launch {
+                        backProgress.animateTo(0f, tween(durationMillis = 220))
+                    }
+                } catch (_: CancellationException) {
+                    coroutineScope.launch {
+                        backProgress.animateTo(0f, GlesMotion.springSnappy)
+                    }
+                }
+            }
+
             val expandFraction = (1f - sheetOffset.value / collapsedOffsetPx).coerceIn(0f, 1f)
+            val backFadeFactor = 1f - 0.45f * backProgress.value.coerceIn(0f, 1f)
 
             val isFullWidthFloating = !isTablet && availableWidth <= sheetMaxWidth + expandedHorizontalMargin * 2 + 16.dp
             val useConcentricBottom = isFullWidthFloating && !hasTallNavBar
@@ -1496,7 +1518,11 @@ fun PeekableFloatingBottomSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(scrimColor.copy(alpha = scrimColor.alpha * 0.55f * expandFraction))
+                        .background(
+                            scrimColor.copy(
+                                alpha = scrimColor.alpha * 0.55f * expandFraction * backFadeFactor
+                            )
+                        )
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -1581,8 +1607,15 @@ fun PeekableFloatingBottomSheet(
                     .fillMaxWidth()
                     .height(expandedHeightDp)
                     .graphicsLayer {
-                        translationY = sheetOffset.value
-                        shadowElevation = shadowPx
+                        val p = backProgress.value.coerceIn(0f, 1f)
+                        val backScale = 1f - 0.10f * p
+                        scaleX = backScale
+                        scaleY = backScale
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        val edgeDir = if (backSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                        translationX = edgeDir * 14.dp.toPx() * p
+                        translationY = sheetOffset.value + 26.dp.toPx() * p
+                        shadowElevation = shadowPx * (1f - 0.4f * p)
                         shape = resolvedShape
                         clip = true
                     }

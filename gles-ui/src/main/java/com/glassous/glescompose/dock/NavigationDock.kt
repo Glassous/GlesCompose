@@ -363,6 +363,8 @@ class NavigationDockCollapseState internal constructor(
      * 消费一段页面垂直滚动量（[scrollDeltaY] 与手指位移同向：手指上滑为负、下拖为正）：
      * 页面下滑浏览更后方内容累计超过 [collapseDistancePx] 即折叠；页面上滑回看累计超过 [expandDistancePx] 即展开。
      *
+     * 仅在显式开启自动展开折叠（[rememberNavigationDockCollapseConnection] 的
+     * `autoCollapseEnabled = true`）时由页面滚动驱动；默认关闭，只保留坞内手动折叠 / 展开。
      * 用户手动展开 / 折叠过后不再自动变化（直到下次冷启动）。
      */
     fun onPageScroll(scrollDeltaY: Float, collapseDistancePx: Float, expandDistancePx: Float) {
@@ -411,16 +413,20 @@ fun rememberNavigationDockCollapseState(
 
 /**
  * 记住一个把页面垂直滚动转发给 [state] 的 [NestedScrollConnection]：
- * 挂到承载页面的容器上（`Modifier.nestedScroll(...)`）即可让导航坞随滚动折叠 / 展开。
+ * 挂到承载页面的容器上（`Modifier.nestedScroll(...)`）即可在开启自动展开折叠时让导航坞随滚动变化。
+ *
+ * @param autoCollapseEnabled 是否允许页面滚动驱动导航坞自动折叠 / 展开；
+ *   默认为 `false`，此时导航坞只保留坞内手动上下滑动（竖排为左右滑动）展开 / 折叠。
  */
 @Composable
 fun rememberNavigationDockCollapseConnection(
     state: NavigationDockCollapseState,
+    autoCollapseEnabled: Boolean = false,
     collapseDistance: Dp = NavigationDockDefaults.CollapseScrollDistance,
     expandDistance: Dp = NavigationDockDefaults.ExpandScrollDistance,
 ): NestedScrollConnection {
     val density = LocalDensity.current
-    return remember(state, density, collapseDistance, expandDistance) {
+    return remember(state, density, collapseDistance, expandDistance, autoCollapseEnabled) {
         val collapsePx = with(density) { collapseDistance.toPx() }
         val expandPx = with(density) { expandDistance.toPx() }
         object : NestedScrollConnection {
@@ -429,6 +435,7 @@ fun rememberNavigationDockCollapseConnection(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
+                if (!autoCollapseEnabled) return Offset.Zero
                 state.onPageScroll(consumed.y, collapsePx, expandPx)
                 return Offset.Zero
             }
@@ -453,7 +460,8 @@ private fun rubberBand(overshoot: Float, limit: Float): Float {
  *    点击（按下即抬起）时触发一次触感；越界时整体橡皮筋拉伸；按压时整体膨胀；
  *  - 折叠：横排胶囊收缩为"仅图标"（标签淡出、高度变矮）；竖排（平板左侧）同样可折叠为"仅图标"
  *    （标签淡出、宽度收窄）。手机上在坞内上下滑动、平板上在坞内左右滑动即可手动展开 / 折叠；
- *    横排的自动折叠由页面滚动驱动，竖排不随页面滚动变化，lens 沿 Y 轴移动。
+ *    页面滚动自动展开 / 折叠为可选项，默认关闭（需在 [rememberNavigationDockCollapseConnection]
+ *    显式传入 `autoCollapseEnabled = true`），竖排不随页面滚动变化，lens 沿 Y 轴移动。
  *
  * @param destinations 目的地列表
  * @param selectedIndex 当前选中的索引

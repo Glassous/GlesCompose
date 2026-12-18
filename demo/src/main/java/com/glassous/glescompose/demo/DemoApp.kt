@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,13 +42,11 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,20 +61,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.unit.sp
 import com.glassous.glescompose.dock.NavigationDock
 import com.glassous.glescompose.dock.NavigationDockCollapseState
 import com.glassous.glescompose.dock.NavigationDockDestination
 import com.glassous.glescompose.dock.NavigationDockLeadingAction
-import com.glassous.glescompose.dock.OneHandedActionButton
-import com.glassous.glescompose.dock.OneHandedActionDock
-import com.glassous.glescompose.dock.OneHandedBackDock
-import com.glassous.glescompose.dock.OneHandedConfig
-import com.glassous.glescompose.dock.LocalOneHandedConfig
-import com.glassous.glescompose.dock.OneHandedSide
 import com.glassous.glescompose.dock.navigationDockBottomMargin
 import com.glassous.glescompose.dock.navigationDockInset
 import com.glassous.glescompose.dock.navigationDockStartPadding
@@ -86,6 +78,7 @@ import com.glassous.glescompose.dock.rememberNavigationDockCollapseState
 import com.glassous.glescompose.drawer.GaussianDrawerLayout
 import com.glassous.glescompose.drawer.rememberGaussianDrawerColors
 import com.glassous.glescompose.drawer.rememberGaussianDrawerState
+import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import com.glassous.glescompose.glass.LocalRootBackdrop
 import com.glassous.glescompose.glass.SheetGlassSurface
@@ -123,6 +116,7 @@ private sealed interface DemoRoute {
     data object LevelOne : DemoRoute
     data object LevelTwo : DemoRoute
     data object SharedAction : DemoRoute
+    data object SidebarDetail : DemoRoute
 }
 
 @Composable
@@ -134,7 +128,6 @@ fun DemoApp(
     val secondaryHostState = rememberSecondaryPageHostState(maxDepth = 4)
     val dockCollapseState = rememberNavigationDockCollapseState()
     var liquidGlassEnabled by rememberSaveable { mutableStateOf(true) }
-    var oneHandedConfig by remember { mutableStateOf(OneHandedConfig()) }
     var showStandardSheet by remember { mutableStateOf(false) }
     val sheetState = rememberFloatingBottomSheetState()
     val rootBackdrop = rememberLayerBackdrop()
@@ -144,7 +137,6 @@ fun DemoApp(
 
     CompositionLocalProvider(
         LocalLiquidGlassEnabled provides liquidGlassEnabled,
-        LocalOneHandedConfig provides oneHandedConfig,
         LocalFloatingBottomSheetHost provides hostState,
         LocalTopContentInset provides statusTop,
         LocalBottomContentInset provides bottomInset,
@@ -155,7 +147,7 @@ fun DemoApp(
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // 根内容录制到 rootBackdrop，供导航坞、BottomSheet 与单手坞采样
+                // 根内容录制到 rootBackdrop，供导航坞与 BottomSheet 采样
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -170,8 +162,6 @@ fun DemoApp(
                                 onToggleDarkTheme = onToggleDarkTheme,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 onToggleLiquidGlass = { liquidGlassEnabled = !liquidGlassEnabled },
-                                oneHandedConfig = oneHandedConfig,
-                                onOneHandedConfigChange = { oneHandedConfig = it },
                                 dockCollapseState = dockCollapseState,
                                 onOpenSheet = { showStandardSheet = true },
                                 suppressPeek = showStandardSheet,
@@ -211,8 +201,6 @@ private fun MainScreen(
     onToggleDarkTheme: () -> Unit,
     liquidGlassEnabled: Boolean,
     onToggleLiquidGlass: () -> Unit,
-    oneHandedConfig: OneHandedConfig,
-    onOneHandedConfigChange: (OneHandedConfig) -> Unit,
     dockCollapseState: NavigationDockCollapseState,
     onOpenSheet: () -> Unit,
     suppressPeek: Boolean = false,
@@ -256,7 +244,6 @@ private fun MainScreen(
                     selectedTab = currentPage,
                     darkTheme = darkTheme,
                     liquidGlassEnabled = liquidGlassEnabled,
-                    oneHandedConfig = oneHandedConfig,
                     onSelectTab = { index ->
                         coroutineScope.launch {
                             pagerState.scrollToPage(index)
@@ -265,10 +252,13 @@ private fun MainScreen(
                     },
                     onToggleDarkTheme = onToggleDarkTheme,
                     onToggleLiquidGlass = onToggleLiquidGlass,
-                    onOneHandedConfigChange = onOneHandedConfigChange,
                     onOpenSheet = {
                         coroutineScope.launch { drawerState.close() }
                         onOpenSheet()
+                    },
+                    onOpenSidebarPage = {
+                        // 与 Whitz 一致：打开二级页面时不关闭侧栏，让共享元素从侧栏行完整展开 / 飞回
+                        navigator?.push(DemoRoute.SidebarDetail, DemoOrigin.SIDEBAR_DETAIL)
                     },
                     onClose = { coroutineScope.launch { drawerState.close() } },
                 )
@@ -299,8 +289,6 @@ private fun MainScreen(
                                 onToggleDarkTheme = onToggleDarkTheme,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 onToggleLiquidGlass = onToggleLiquidGlass,
-                                oneHandedConfig = oneHandedConfig,
-                                onOneHandedConfigChange = onOneHandedConfigChange,
                                 onOpenSheet = onOpenSheet,
                             )
 
@@ -454,13 +442,10 @@ private fun ComponentsTab(
     onToggleDarkTheme: () -> Unit,
     liquidGlassEnabled: Boolean,
     onToggleLiquidGlass: () -> Unit,
-    oneHandedConfig: OneHandedConfig,
-    onOneHandedConfigChange: (OneHandedConfig) -> Unit,
     onOpenSheet: () -> Unit,
 ) {
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
-    val rootBackdrop = LocalRootBackdrop.current
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -505,32 +490,6 @@ private fun ComponentsTab(
                     onCheckedChange = { onToggleDarkTheme() },
                 )
             }
-            item {
-                ToggleRow(
-                    title = "单手模式",
-                    subtitle = "在页面底部侧边显示单手动作坞",
-                    checked = oneHandedConfig.enabled,
-                    onCheckedChange = {
-                        onOneHandedConfigChange(oneHandedConfig.copy(enabled = it))
-                    },
-                )
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(
-                        OneHandedSide.LEFT to "左侧",
-                        OneHandedSide.RIGHT to "右侧",
-                    ).forEach { (side, label) ->
-                        FilterChip(
-                            selected = oneHandedConfig.side == side,
-                            onClick = {
-                                onOneHandedConfigChange(oneHandedConfig.copy(side = side))
-                            },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            }
             items(4) { index ->
                 SampleCard(
                     title = "组件展示 ${index + 1}",
@@ -539,34 +498,6 @@ private fun ComponentsTab(
                         0 -> listOf(Color(0xFF3949AB), Color(0xFF5C6BC0))
                         else -> listOf(Color(0xFFFFA726), Color(0xFFFFCA28))
                     },
-                )
-            }
-        }
-
-        OneHandedActionDock(
-            visible = oneHandedConfig.enabled,
-            side = oneHandedConfig.side,
-        ) {
-            OneHandedActionButton(
-                onClick = onOpenSheet,
-                emphasized = true,
-                backdrop = rootBackdrop,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Layers,
-                    contentDescription = "打开面板",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
-            OneHandedActionButton(
-                onClick = { onToggleLiquidGlass() },
-                backdrop = rootBackdrop,
-                showBadge = !liquidGlassEnabled,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Star,
-                    contentDescription = "切换液态玻璃",
-                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -644,132 +575,215 @@ private fun DemoDrawerContent(
     selectedTab: Int,
     darkTheme: Boolean,
     liquidGlassEnabled: Boolean,
-    oneHandedConfig: OneHandedConfig,
     onSelectTab: (Int) -> Unit,
     onToggleDarkTheme: () -> Unit,
     onToggleLiquidGlass: () -> Unit,
-    onOneHandedConfigChange: (OneHandedConfig) -> Unit,
     onOpenSheet: () -> Unit,
+    onOpenSidebarPage: () -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(bodyModifier)
-    ) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(0.86f)
-                .background(colors.surfaceContainer)
+                .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "GlesCompose",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onClose) {
-                    Icon(imageVector = Icons.Rounded.Close, contentDescription = "关闭侧栏")
-                }
-            }
-
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .then(bodyModifier),
             ) {
-                Text(
-                    text = "一级页面",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-                val tabs = listOf(
-                    Triple(0, "首页", Icons.Rounded.Home),
-                    Triple(1, "组件", Icons.Rounded.Widgets),
-                    Triple(2, "顶栏", Icons.Rounded.ViewAgenda),
-                )
-                tabs.forEach { (index, label, icon) ->
-                    val selected = index == selectedTab
-                    Row(
+                // 品牌头（透明背景直接叠在渐进高斯模糊之上）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) colors.primaryContainer else Color.Transparent)
-                            .clickable { onSelectTab(index) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(colors.primaryContainer),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = icon,
+                            imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            tint = colors.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "GlesCompose",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "关闭侧栏",
+                            tint = colors.outline,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "组件开关",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-                DrawerSwitchRow(
-                    title = "液态玻璃",
-                    checked = liquidGlassEnabled,
-                    onCheckedChange = { onToggleLiquidGlass() },
-                )
-                DrawerSwitchRow(
-                    title = "深色模式",
-                    checked = darkTheme,
-                    onCheckedChange = { onToggleDarkTheme() },
-                )
-                DrawerSwitchRow(
-                    title = "单手模式",
-                    checked = oneHandedConfig.enabled,
-                    onCheckedChange = {
-                        onOneHandedConfigChange(oneHandedConfig.copy(enabled = it))
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    DrawerSectionLabel("快捷入口")
+                    SharedCardOriginContainer(
+                        origin = DemoOrigin.SIDEBAR_DETAIL,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { titleModifier ->
+                        DrawerActionRow(
+                            icon = Icons.Rounded.Star,
+                            label = "二级页面",
+                            titleModifier = titleModifier,
+                            onClick = onOpenSidebarPage,
+                        )
+                    }
+                    DrawerActionRow(
+                        icon = Icons.Rounded.Layers,
+                        label = "打开 BottomSheet",
+                        onClick = onOpenSheet,
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+                    DrawerSectionLabel("一级页面")
+                    val tabs = listOf(
+                        Triple(0, "首页", Icons.Rounded.Home),
+                        Triple(1, "组件", Icons.Rounded.Widgets),
+                        Triple(2, "顶栏", Icons.Rounded.ViewAgenda),
+                    )
+                    tabs.forEach { (index, label, icon) ->
+                        DrawerActionRow(
+                            icon = icon,
+                            label = label,
+                            selected = index == selectedTab,
+                            onClick = { onSelectTab(index) },
+                        )
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    DrawerSectionLabel("组件开关")
+                    DrawerSwitchRow(
+                        title = "液态玻璃",
+                        checked = liquidGlassEnabled,
+                        onCheckedChange = { onToggleLiquidGlass() },
+                    )
+                    DrawerSwitchRow(
+                        title = "深色模式",
+                        checked = darkTheme,
+                        onCheckedChange = { onToggleDarkTheme() },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
             }
 
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(footerModifier)
-                    .padding(bottom = 10.dp)
+                    .padding(top = 8.dp, bottom = navBottom + 10.dp),
             ) {
-                Button(
-                    onClick = onOpenSheet,
-                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("打开 BottomSheet")
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "G",
+                            color = colors.onPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "GlesCompose Demo",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onSurface,
+                        )
+                        Text(
+                            text = "共享 Compose UI 组件库演示",
+                            fontSize = 11.sp,
+                            color = colors.outline,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DrawerSectionLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.outline,
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun DrawerActionRow(
+    icon: ImageVector,
+    label: String,
+    titleModifier: Modifier = Modifier,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) colors.surfaceContainerHigh else Color.Transparent)
+            .pressClickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            modifier = Modifier.size(19.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            fontSize = 14.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            modifier = titleModifier,
+        )
     }
 }
 
@@ -782,15 +796,17 @@ private fun DrawerSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        LiquidGlassSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -817,6 +833,11 @@ private fun DemoSecondaryPage(
             onOpenSheet = onOpenSheet,
         )
 
+        DemoRoute.SidebarDetail -> SidebarDetailPage(
+            onBack = { navigator.pop() },
+            onOpenSheet = onOpenSheet,
+        )
+
         else -> Unit
     }
 }
@@ -827,7 +848,6 @@ private fun LevelOnePage(
     onOpenLevelTwo: () -> Unit,
     onOpenSheet: () -> Unit,
 ) {
-    val rootBackdrop = LocalRootBackdrop.current
     PageBackdropBox(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -908,11 +928,6 @@ private fun LevelOnePage(
                 }
             }
         }
-
-        OneHandedBackDock(
-            onBack = onBack,
-            backdrop = rootBackdrop,
-        )
     }
 }
 
@@ -921,18 +936,11 @@ private fun LevelTwoPage(
     onBack: () -> Unit,
     onOpenSheet: () -> Unit,
 ) {
-    val rootBackdrop = LocalRootBackdrop.current
     val bottomInset = LocalBottomContentInset.current
     CollapsibleTopBar(
         title = "折叠顶栏页面",
         onBack = onBack,
         modifier = Modifier.fillMaxSize(),
-        overlay = {
-            OneHandedBackDock(
-                onBack = onBack,
-                backdrop = rootBackdrop,
-            )
-        },
     ) { contentTopPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -966,6 +974,58 @@ private fun LevelTwoPage(
                     title = "三级页列表 ${index + 1}",
                     subtitle = "长列表验证折叠顶栏与内部羽化区",
                     colors = listOf(Color(0xFF3949AB), Color(0xFF5C6BC0)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidebarDetailPage(
+    onBack: () -> Unit,
+    onOpenSheet: () -> Unit,
+) {
+    PageBackdropBox(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            FixedPageTopBar(
+                title = "侧栏二级页面",
+                onBack = onBack,
+            )
+        },
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = pageTopBarTopPadding(),
+                bottom = LocalBottomContentInset.current + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                SampleCard(
+                    title = "从侧栏展开的二级页面",
+                    subtitle = "侧栏保持展开，容器与标题共享元素展开 / 飞回",
+                    colors = listOf(Color(0xFF7E57C2), Color(0xFFAB47BC)),
+                )
+            }
+            item {
+                Button(
+                    onClick = onOpenSheet,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("在当前页打开 BottomSheet")
+                }
+            }
+            items(6) { index ->
+                SampleCard(
+                    title = "侧栏二级页列表 ${index + 1}",
+                    subtitle = "返回时共享元素飞回侧栏入口行，侧栏仍保持展开",
+                    colors = listOf(Color(0xFF26A69A), Color(0xFF4DB6AC)),
                 )
             }
         }
@@ -1038,10 +1098,6 @@ private fun SharedActionPage(
                     Text(if (showPeek) "收起 Peekable BottomSheet" else "打开 Peekable BottomSheet")
                 }
             }
-            OneHandedBackDock(
-                onBack = onBack,
-                backdrop = rootBackdrop,
-            )
         }
         if (showPeek) {
             PeekableFloatingBottomSheet(
@@ -1286,7 +1342,7 @@ private fun ToggleRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            LiquidGlassSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }
