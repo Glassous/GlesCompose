@@ -198,14 +198,13 @@ fun DemoApp(
                         hostState = hostState,
                         modifier = Modifier.fillMaxSize(),
                     )
-                }
-
-                if (showStandardSheet) {
-                    FloatingBottomSheet(
-                        onDismissRequest = { showStandardSheet = false },
-                        sheetState = sheetState,
-                    ) {
-                        DemoSheetContent(sheetState = sheetState)
+                    if (showStandardSheet) {
+                        FloatingBottomSheet(
+                            onDismissRequest = { showStandardSheet = false },
+                            sheetState = sheetState,
+                        ) {
+                            DemoSheetContent(sheetState = sheetState)
+                        }
                     }
                 }
             }
@@ -1114,7 +1113,8 @@ private fun SharedActionPage(
     onBack: () -> Unit,
     onOpenSheet: () -> Unit,
 ) {
-    val rootBackdrop = LocalRootBackdrop.current
+    // 单独录制页面内容给 PeekableFloatingBottomSheet 采样，避免因位于 SecondaryPageHost 内而取不到 rootBackdrop。
+    val peekBackdrop = rememberLayerBackdrop()
     var showPeek by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize()) {
         PageBackdropBox(
@@ -1129,6 +1129,7 @@ private fun SharedActionPage(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .layerBackdrop(peekBackdrop)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(
@@ -1180,7 +1181,7 @@ private fun SharedActionPage(
             PeekableFloatingBottomSheet(
                 visible = true,
                 peekContentHeight = 88.dp,
-                backdrop = rootBackdrop,
+                backdrop = peekBackdrop,
                 header = { isExpanded, toggle ->
                     PeekDemoHeader(
                         isExpanded = isExpanded,
@@ -1205,43 +1206,50 @@ private fun PeekPanelPage(
     onOpenSheet: () -> Unit,
 ) {
     val bottomInset = LocalBottomContentInset.current
-    PageBackdropBox(
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            FixedPageTopBar(
-                title = "常驻 Peek 面板",
-                onBack = onBack,
-            )
-        },
-    ) {
-        LazyColumn(
+    // 单独录制滚动列表供 Peek 玻璃卡片实时采样；Peek 面板置于 PageBackdropBox 外避免自引用循环。
+    val peekBackdrop = rememberLayerBackdrop()
+    Box(modifier = Modifier.fillMaxSize()) {
+        PageBackdropBox(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = pageTopBarTopPadding(),
-                bottom = bottomInset + 180.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            topBar = {
+                FixedPageTopBar(
+                    title = "常驻 Peek 面板",
+                    onBack = onBack,
+                )
+            },
         ) {
-            item {
-                SampleCard(
-                    title = "常驻 Peek 面板演示页",
-                    subtitle = "折叠态仅露出顶部把手与标题区，上拉展开为四边悬浮玻璃卡片",
-                    colors = listOf(Color(0xFF00897B), Color(0xFF26C6DA)),
-                )
-            }
-            items(8) { index ->
-                SampleCard(
-                    title = "背景滚动内容 ${index + 1}",
-                    subtitle = "供 Peek 玻璃卡片实时采样下方页面",
-                    colors = listOf(Color(0xFF5E35B1), Color(0xFF7E57C2)),
-                )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(peekBackdrop),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = pageTopBarTopPadding(),
+                    bottom = bottomInset + 180.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item {
+                    SampleCard(
+                        title = "常驻 Peek 面板演示页",
+                        subtitle = "折叠态仅露出顶部把手与标题区，上拉展开为四边悬浮玻璃卡片",
+                        colors = listOf(Color(0xFF00897B), Color(0xFF26C6DA)),
+                    )
+                }
+                items(8) { index ->
+                    SampleCard(
+                        title = "背景滚动内容 ${index + 1}",
+                        subtitle = "供 Peek 玻璃卡片实时采样下方页面",
+                        colors = listOf(Color(0xFF5E35B1), Color(0xFF7E57C2)),
+                    )
+                }
             }
         }
         PeekableFloatingBottomSheet(
             visible = true,
             peekContentHeight = 88.dp,
+            backdrop = peekBackdrop,
             header = { isExpanded, toggle ->
                 PeekDemoHeader(
                     isExpanded = isExpanded,
