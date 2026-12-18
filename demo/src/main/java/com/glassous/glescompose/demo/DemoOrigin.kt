@@ -1,0 +1,21 @@
+package com.glassous.glescompose.demo
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.glassous.glescompose.navigation.SecondarySharedOrigin
+
+/**
+ * 演示用共享元素来源：用枚举实现 [SecondarySharedOrigin] 即可接入共享转场。
+ */
+enum class DemoOrigin(
+    override val containerKey: String,
+    override val titleKey: String?,
+    override val cornerRadius: Dp,
+    override val scaleOriginContent: Boolean = true,
+) : SecondarySharedOrigin {
+    LEVEL_ONE("demo_card_level_one", "demo_title_level_one", 24.dp),
+    LEVEL_TWO("demo_card_level_two", "demo_title_level_two", 20.dp),
+    LEADING_ACTION("demo_card_leading_action", null, 28.dp, scaleOriginContent = false);
+
+    override val id: String get() = name
+}

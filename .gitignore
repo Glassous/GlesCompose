@@ -1,0 +1,81 @@
+# ------------------------------------------------------------
+# Gradle
+# ------------------------------------------------------------
+.gradle/
+.kotlin/
+build/
+!build.gradle.kts
+!settings.gradle.kts
+!gradle.properties
+gradle-app.setting
+.gradletasknamecache
+
+# ------------------------------------------------------------
+# 本地环境与敏感配置
+# ------------------------------------------------------------
+local.properties
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+
+# ------------------------------------------------------------
+# Android / 构建产物与缓存
+# ------------------------------------------------------------
+*.apk
+*.ap_
+*.aab
+*.aar
+*.apks
+*.dex
+*.class
+*.hprof
+*.log
+captures/
+.externalNativeBuild/
+.cxx/
+.cxx-nonproject/
+lint-results*.xml
+lint-results*.html
+release/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# ------------------------------------------------------------
+# IDE：Android Studio / IntelliJ IDEA
+# ------------------------------------------------------------
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+.idea/*
+!.idea/.gitignore
+
+# 临时文件
+*.tmp
+.tmp/
+*.swp
+*.swo
+*~
+*.bak
+*.orig
+
+# ------------------------------------------------------------
+# 其他编辑器与系统文件
+# ------------------------------------------------------------
+.vscode/
+.fleet/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ------------------------------------------------------------
+# 截图 / 调试输出
+# ------------------------------------------------------------
+.screenshots/
+screenshots/
+*.png.tmp
