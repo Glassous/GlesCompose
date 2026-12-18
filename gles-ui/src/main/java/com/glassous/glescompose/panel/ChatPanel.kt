@@ -182,6 +182,7 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     modifier: Modifier = Modifier,
     onEditAvatar: (() -> Unit)? = null,
     onEditName: (() -> Unit)? = null,
+    edgeFeatherEnabled: Boolean = true,
     content: @Composable () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -297,30 +298,32 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
                             }
                         }
                     }
-                    // 贴顶后模拟 demo 通用顶栏的底边羽化，让下方列表顶部柔和融入顶栏。
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(topInset + 56.dp + 16.dp)
-                            .graphicsLayer {
-                                alpha = (((motion.collapse - 0.6f) / 0.4f).coerceIn(0f, 1f)) * motion.amount
-                            }
-                            .drawBehind {
-                                val headerBottom = topInsetPx + topBarHeightPx
-                                drawRect(canvas, size = Size(size.width, headerBottom))
-                                val fadeSize = (size.height - headerBottom).coerceAtLeast(0.01f)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(canvas, canvas.copy(alpha = 0f)),
-                                        startY = headerBottom,
-                                        endY = size.height,
-                                    ),
-                                    topLeft = Offset(0f, headerBottom),
-                                    size = Size(size.width, fadeSize),
-                                )
-                            },
-                    )
+                    // 贴顶后模拟 demo 通用顶栏的底边羽化，让下方列表顶部柔和融入顶栏；关闭羽化时不绘制。
+                    if (edgeFeatherEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(topInset + 56.dp + 16.dp)
+                                .graphicsLayer {
+                                    alpha = (((motion.collapse - 0.6f) / 0.4f).coerceIn(0f, 1f)) * motion.amount
+                                }
+                                .drawBehind {
+                                    val headerBottom = topInsetPx + topBarHeightPx
+                                    drawRect(canvas, size = Size(size.width, headerBottom))
+                                    val fadeSize = (size.height - headerBottom).coerceAtLeast(0.01f)
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(canvas, canvas.copy(alpha = 0f)),
+                                            startY = headerBottom,
+                                            endY = size.height,
+                                        ),
+                                        topLeft = Offset(0f, headerBottom),
+                                        size = Size(size.width, fadeSize),
+                                    )
+                                },
+                        )
+                    }
                 }
                 ChatPanelHeader(
                     motion = motion,

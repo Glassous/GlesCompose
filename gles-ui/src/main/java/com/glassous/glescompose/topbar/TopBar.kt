@@ -159,8 +159,11 @@ fun FixedPageTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     backgroundColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
+    edgeFeatherEnabled: Boolean = true,
 ) {
-    val barFadeBrush = remember(backgroundColor) { topBarFadeBrush(backgroundColor) }
+    val barFadeBrush = remember(backgroundColor, edgeFeatherEnabled) {
+        if (edgeFeatherEnabled) topBarFadeBrush(backgroundColor) else null
+    }
     val sharedScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalSecondaryAnimatedVisibilityScope.current
     val pageOrigin = LocalSecondaryPageOrigin.current
@@ -191,18 +194,21 @@ fun FixedPageTopBar(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // 状态栏区域与顶栏上半部分平滑衔接
+        // 状态栏区域与顶栏上半部分平滑衔接；关闭羽化时保持完全透明
         Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(LocalTopContentInset.current)
-                .background(backgroundColor.copy(alpha = 0.88f))
+                .then(
+                    if (edgeFeatherEnabled) Modifier.background(backgroundColor.copy(alpha = 0.88f))
+                    else Modifier
+                )
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlesTopBarDefaults.PageTopBarHeight)
-                .background(barFadeBrush)
+                .then(if (barFadeBrush != null) Modifier.background(barFadeBrush) else Modifier)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

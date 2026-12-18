@@ -123,6 +123,7 @@ import kotlin.math.roundToInt
 data class NavigationDockDestination(
     val glyph: ImageVector,
     val label: String,
+    val badgeCount: Int = 0,
 )
 
 /**
@@ -1251,9 +1252,13 @@ private fun DockItem(
     val outsidePath = remember { Path() }
 
     Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .drawWithContent {
+        modifier = modifier.fillMaxHeight(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
                 val width = size.width
                 val height = size.height
                 if (width <= 0f || height <= 0f) {
@@ -1384,6 +1389,31 @@ private fun DockItem(
                         modifier = Modifier.dockLabelCollapse(collapse, vertical = false),
                     )
                 }
+            }
+        }
+        }
+        if (destination.badgeCount > 0) {
+            val badgeText = if (destination.badgeCount > 99) "99+" else destination.badgeCount.toString()
+            Box(
+                modifier = Modifier
+                    .align(if (vertical) Alignment.CenterStart else Alignment.TopCenter)
+                    .padding(
+                        start = if (vertical) 20.dp else 18.dp,
+                        top = if (vertical) 0.dp else 4.dp,
+                    )
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error)
+                    .padding(horizontal = if (badgeText.length > 1) 4.dp else 3.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = badgeText,
+                    color = MaterialTheme.colorScheme.onError,
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
             }
         }
     }

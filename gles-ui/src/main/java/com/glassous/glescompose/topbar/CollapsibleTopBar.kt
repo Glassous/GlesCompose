@@ -237,6 +237,7 @@ fun CollapsibleTopBar(
     scrolledOverride: Boolean? = null,
     applyImePadding: Boolean = false,
     colors: GlesTopBarColors = rememberGlesTopBarColors(),
+    edgeFeatherEnabled: Boolean = true,
     actions: (@Composable RowScope.() -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.(Dp) -> Unit,
@@ -282,13 +283,13 @@ fun CollapsibleTopBar(
             content(contentTopPadding)
         }
 
-        // 2. Collapsible Top Bar with internal gradient & FLIP title
+        // 2. Collapsible Top Bar with optional internal gradient & FLIP title
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(currentBarHeight)
-                .background(topBarBrush),
+                .then(if (edgeFeatherEnabled) Modifier.background(topBarBrush) else Modifier),
         ) {
             // Navigation row (Back button on start, optional actions on end)
             Box(
