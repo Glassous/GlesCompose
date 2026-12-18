@@ -1,5 +1,6 @@
 package com.glassous.glescompose.demo
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -24,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,6 +81,7 @@ import com.glassous.glescompose.drawer.rememberGaussianDrawerColors
 import com.glassous.glescompose.drawer.rememberGaussianDrawerState
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
+import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.glescompose.glass.LocalRootBackdrop
 import com.glassous.glescompose.glass.SheetGlassSurface
 import com.glassous.glescompose.layout.LocalBottomContentInset
@@ -103,6 +105,7 @@ import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
 import com.glassous.glescompose.topbar.BottomEdgeFeather
 import com.glassous.glescompose.topbar.CollapsibleTopBar
 import com.glassous.glescompose.topbar.FixedPageTopBar
+import com.glassous.glescompose.topbar.GlassTopBarIconButton
 import com.glassous.glescompose.topbar.PageBackdropBox
 import com.glassous.glescompose.topbar.TopEdgeFeather
 import com.glassous.glescompose.topbar.pageTopBarTopPadding
@@ -216,7 +219,7 @@ private fun MainScreen(
     var peekVisible by remember { mutableStateOf(true) }
 
     val currentPage = pagerState.currentPage
-    val showPeek = currentPage == 0 && peekVisible && !suppressPeek
+    val showPeek = currentPage == 1 && peekVisible && !suppressPeek
     val dockBottomMargin = navigationDockBottomMargin() +
         if (showPeek) peekContentHeight + navBarBottom else 0.dp
 
@@ -224,7 +227,7 @@ private fun MainScreen(
         listOf(
             NavigationDockDestination(glyph = Icons.Rounded.Home, label = "首页"),
             NavigationDockDestination(glyph = Icons.Rounded.Widgets, label = "组件"),
-            NavigationDockDestination(glyph = Icons.Rounded.ViewAgenda, label = "顶栏"),
+            NavigationDockDestination(glyph = Icons.Rounded.ViewAgenda, label = "边缘"),
         )
     }
 
@@ -237,10 +240,9 @@ private fun MainScreen(
             state = drawerState,
             modifier = Modifier.fillMaxSize(),
             colors = drawerColors,
-            drawerContent = { bodyModifier, footerModifier ->
+            drawerContent = { bodyModifier, _ ->
                 DemoDrawerContent(
                     bodyModifier = bodyModifier,
-                    footerModifier = footerModifier,
                     selectedTab = currentPage,
                     darkTheme = darkTheme,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -292,7 +294,7 @@ private fun MainScreen(
                                 onOpenSheet = onOpenSheet,
                             )
 
-                            else -> TopBarTab()
+                            else -> EdgeTab()
                         }
                     }
                 }
@@ -345,94 +347,99 @@ private fun HomeTab(
 ) {
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
+    // 首页内容单独录制为 Backdrop，供顶部侧栏按钮采样实现液态玻璃效果
+    val headerBackdrop = rememberLayerBackdrop()
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = topInset + 68.dp,
-                bottom = bottomInset + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(headerBackdrop)
         ) {
-            item {
-                Column {
-                    Text(
-                        text = "GlesCompose",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "共享 Compose UI 组件库演示",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topInset + 68.dp,
+                    bottom = bottomInset + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item {
+                    Column {
+                        Text(
+                            text = "GlesCompose",
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "共享 Compose UI 组件库演示",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-            }
-            item {
-                SharedCardOriginContainer(
-                    origin = DemoOrigin.LEVEL_ONE,
-                    shape = RoundedCornerShape(24.dp),
-                ) { titleModifier ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(164.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF3F5BF6), Color(0xFF8E5BFF))
+                item {
+                    SharedCardOriginContainer(
+                        origin = DemoOrigin.LEVEL_ONE,
+                        shape = RoundedCornerShape(24.dp),
+                    ) { titleModifier ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(164.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF3F5BF6), Color(0xFF8E5BFF))
+                                    )
                                 )
-                            )
-                            .pressClickable(onClick = onOpenLevelOne)
-                            .padding(20.dp)
-                    ) {
-                        Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                            Text(
-                                text = "共享元素与次级页面",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                modifier = titleModifier,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "点击卡片，容器与标题一起展开，支持预测性返回",
-                                color = Color.White.copy(alpha = 0.86f),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                                .pressClickable(onClick = onOpenLevelOne)
+                                .padding(20.dp)
+                        ) {
+                            Column(modifier = Modifier.align(Alignment.BottomStart)) {
+                                Text(
+                                    text = "共享元素与次级页面",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = titleModifier,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "点击卡片，容器与标题一起展开，支持预测性返回",
+                                    color = Color.White.copy(alpha = 0.86f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
                 }
-            }
-            items(6) { index ->
-                SampleCard(
-                    title = "示例内容卡片 ${index + 1}",
-                    subtitle = "用于滚动并观察导航坞玻璃采样与折叠",
-                    colors = when (index % 3) {
-                        0 -> listOf(Color(0xFF00BFA5), Color(0xFF00ACC1))
-                        1 -> listOf(Color(0xFFFF7043), Color(0xFFFF8A65))
-                        else -> listOf(Color(0xFF5E35B1), Color(0xFF7E57C2))
-                    },
-                )
+                items(6) { index ->
+                    SampleCard(
+                        title = "示例内容卡片 ${index + 1}",
+                        subtitle = "用于滚动并观察导航坞玻璃采样与折叠",
+                        colors = when (index % 3) {
+                            0 -> listOf(Color(0xFF00BFA5), Color(0xFF00ACC1))
+                            1 -> listOf(Color(0xFFFF7043), Color(0xFFFF8A65))
+                            else -> listOf(Color(0xFF5E35B1), Color(0xFF7E57C2))
+                        },
+                    )
+                }
             }
         }
-        FilledTonalIconButton(
-            onClick = onOpenDrawer,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(start = 12.dp, top = 8.dp),
-        ) {
-            Icon(imageVector = Icons.Rounded.Menu, contentDescription = "打开侧栏")
+        CompositionLocalProvider(LocalPageContentBackdrop provides headerBackdrop) {
+            GlassTopBarIconButton(
+                onClick = onOpenDrawer,
+                size = 46.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 12.dp, top = 8.dp),
+            ) {
+                Icon(imageVector = Icons.Rounded.Menu, contentDescription = "打开侧栏")
+            }
         }
-        BottomEdgeFeather(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(110.dp)
-        )
     }
 }
 
@@ -501,20 +508,15 @@ private fun ComponentsTab(
                 )
             }
         }
-
-        BottomEdgeFeather(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(110.dp)
-        )
     }
 }
 
 @Composable
-private fun TopBarTab() {
+private fun EdgeTab() {
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
+    var topFeatherEnabled by rememberSaveable { mutableStateOf(true) }
+    var bottomFeatherEnabled by rememberSaveable { mutableStateOf(true) }
     val cardColors = listOf(
         listOf(Color(0xFF26A69A), Color(0xFF4DB6AC)),
         listOf(Color(0xFFEF5350), Color(0xFFE57373)),
@@ -534,44 +536,63 @@ private fun TopBarTab() {
             item {
                 Column {
                     Text(
-                        text = "顶栏与边缘羽化",
+                        text = "边缘羽化",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "向下滚动观察顶部余弦羽化遮罩",
+                        text = "分别开关顶部与底部羽化，滚动列表观察调试效果",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+            item {
+                ToggleRow(
+                    title = "顶部羽化",
+                    subtitle = "滚动时内容在顶部余弦羽化区自然消失",
+                    checked = topFeatherEnabled,
+                    onCheckedChange = { topFeatherEnabled = it },
+                )
+            }
+            item {
+                ToggleRow(
+                    title = "底部羽化",
+                    subtitle = "底部内容向导航坞方向余弦渐隐",
+                    checked = bottomFeatherEnabled,
+                    onCheckedChange = { bottomFeatherEnabled = it },
+                )
+            }
             items(30) { index ->
                 SampleCard(
                     title = "长列表项目 ${index + 1}",
-                    subtitle = "滚动时内容在顶部羽化区自然消失",
+                    subtitle = "滚动时观察顶部与底部羽化遮罩",
                     colors = cardColors[index % cardColors.size],
                 )
             }
         }
-        TopEdgeFeather(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(topInset + 88.dp)
-        )
-        BottomEdgeFeather(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(110.dp)
-        )
+        if (topFeatherEnabled) {
+            TopEdgeFeather(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(topInset + 88.dp)
+            )
+        }
+        if (bottomFeatherEnabled) {
+            BottomEdgeFeather(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(110.dp)
+            )
+        }
     }
 }
 
 @Composable
 private fun DemoDrawerContent(
     bodyModifier: Modifier,
-    footerModifier: Modifier,
     selectedTab: Int,
     darkTheme: Boolean,
     liquidGlassEnabled: Boolean,
@@ -583,12 +604,12 @@ private fun DemoDrawerContent(
     onClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 10.dp),
         ) {
             Column(
@@ -604,20 +625,13 @@ private fun DemoDrawerContent(
                         .padding(horizontal = 4.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(R.drawable.ic_gles_logo),
+                        contentDescription = null,
                         modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(colors.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = colors.onPrimaryContainer,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(9.dp)),
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "GlesCompose",
@@ -666,7 +680,7 @@ private fun DemoDrawerContent(
                     val tabs = listOf(
                         Triple(0, "首页", Icons.Rounded.Home),
                         Triple(1, "组件", Icons.Rounded.Widgets),
-                        Triple(2, "顶栏", Icons.Rounded.ViewAgenda),
+                        Triple(2, "边缘", Icons.Rounded.ViewAgenda),
                     )
                     tabs.forEach { (index, label, icon) ->
                         DrawerActionRow(
@@ -690,50 +704,6 @@ private fun DemoDrawerContent(
                         onCheckedChange = { onToggleDarkTheme() },
                     )
                     Spacer(Modifier.height(12.dp))
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(footerModifier)
-                    .padding(top = 8.dp, bottom = navBottom + 10.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(colors.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "G",
-                            color = colors.onPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "GlesCompose Demo",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.onSurface,
-                        )
-                        Text(
-                            text = "共享 Compose UI 组件库演示",
-                            fontSize = 11.sp,
-                            color = colors.outline,
-                        )
-                    }
                 }
             }
         }
