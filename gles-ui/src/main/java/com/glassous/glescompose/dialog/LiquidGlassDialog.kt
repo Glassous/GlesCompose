@@ -192,7 +192,7 @@ private fun LiquidGlassDialogOverlay(
     val translucentContainerColor = if (containerColor == Color.Transparent) {
         Color.Transparent
     } else {
-        containerColor.copy(alpha = if (isDark) 0.70f else 0.74f)
+        containerColor.copy(alpha = if (isDark) 0.76f else 0.80f)
     }
     val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(
         alpha = if (isDark) 0.52f else 0.36f
@@ -219,7 +219,7 @@ private fun LiquidGlassDialogOverlay(
     LaunchedEffect(Unit) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
+            animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
         )
     }
 
@@ -229,7 +229,7 @@ private fun LiquidGlassDialogOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(progress.value)
+                .alpha(progress.value.coerceIn(0f, 1f))
                 .background(scrimColor)
                 .then(
                     if (properties.dismissOnClickOutside) {
@@ -257,12 +257,15 @@ private fun LiquidGlassDialogOverlay(
                     .fillMaxWidth()
                     .then(modifier)
                     .graphicsLayer {
-                        val p = progress.value.coerceIn(0f, 1f)
-                        val scale = 0.92f + 0.08f * p
+                        val rawP = progress.value
+                        val clampedP = rawP.coerceIn(0f, 1f)
+                        // 不对 rawP 做 1f 截断，完整保留弹簧过冲回弹的 Q 弹幅度
+                        val scale = (0.84f + 0.16f * rawP).coerceAtLeast(0.5f)
                         scaleX = scale
                         scaleY = scale
-                        alpha = p
-                        shadowElevation = with(density) { 24.dp.toPx() } * p
+                        translationY = with(density) { 18.dp.toPx() } * (1f - rawP)
+                        alpha = (clampedP * 1.4f).coerceIn(0f, 1f)
+                        shadowElevation = with(density) { 24.dp.toPx() } * clampedP
                         this.shape = shape
                         clip = true
                     }

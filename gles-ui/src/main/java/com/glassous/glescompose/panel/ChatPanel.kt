@@ -505,12 +505,12 @@ private fun ChatNicknamePill(
             .glassSurface(
                 backdrop = backdrop,
                 shape = { CircleShape },
-                tintColor = surface.copy(alpha = if (isDark) 0.38f else 0.48f),
-                blurRadius = 8.dp,
+                tintColor = surface.copy(alpha = if (isDark) 0.60f else 0.68f),
+                blurRadius = 16.dp,
                 refractionHeight = 10.dp,
-                refractionAmount = 24.dp,
+                refractionAmount = 20.dp,
                 depthEffect = true,
-                chromaticAberration = true,
+                chromaticAberration = false,
             )
             .border(0.5.dp, line.copy(alpha = 0.65f), CircleShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)

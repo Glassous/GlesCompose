@@ -1,10 +1,14 @@
 package com.glassous.glescompose.demo
 
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF3F5BF6),
@@ -73,14 +77,27 @@ enum class DemoThemeMode(val label: String) {
     Dark("深色"),
 }
 
-/** 演示 App 主题，支持亮 / 暗两种 Material Expressive 配色。 */
+private val DemoShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    largeIncreased = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+    extraLargeIncreased = RoundedCornerShape(32.dp),
+    extraExtraLarge = RoundedCornerShape(36.dp),
+)
+
+/** 演示 App 主题，采用 Material 3 Expressive 主题、8 档形状系统与 Expressive 动效方案。 */
 @Composable
 fun DemoTheme(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
+        motionScheme = MotionScheme.expressive(),
+        shapes = DemoShapes,
         content = content,
     )
 }

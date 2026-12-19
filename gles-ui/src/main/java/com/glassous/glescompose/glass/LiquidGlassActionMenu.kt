@@ -3,6 +3,7 @@ package com.glassous.glescompose.glass
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -159,14 +161,14 @@ fun LiquidGlassActionMenuOverlay(
     LaunchedEffect(state.expanded, pressed) {
         val target = when {
             state.expanded -> 1f
-            pressed -> -0.032f
+            pressed -> -0.045f
             else -> 0f
         }
         motion.animateTo(
             targetValue = target,
             animationSpec = spring(
-                dampingRatio = 0.78f,
-                stiffness = if (state.expanded) 280f else 480f,
+                dampingRatio = if (state.expanded) 0.56f else 0.76f,
+                stiffness = if (state.expanded) 320f else 460f,
                 visibilityThreshold = 0.002f,
             ),
         )
@@ -248,13 +250,36 @@ fun LiquidGlassActionMenuOverlay(
 
         val currentWidth = (capsuleSize.width + (menuWidth - capsuleSize.width) * p).coerceAtLeast(0.dp)
         val currentHeight = (capsuleSize.height + (targetMenuHeight - capsuleSize.height) * p).coerceAtLeast(0.dp)
+        val clampedProgress = p.coerceIn(0f, 1f)
+        val isDark = isDarkSurface()
+        val expandedTint = (if (isDark) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }).copy(alpha = if (isDark) 0.76f else 0.82f)
+        val menuTint = lerp(dockGlassTint(), expandedTint, clampedProgress)
+        val menuBlurRadius = (14f + 8f * clampedProgress).dp
+        val menuRefractionAmount = (22f - 4f * clampedProgress).dp
+        val menuOutlineColor = MaterialTheme.colorScheme.outlineVariant.copy(
+            alpha = if (isDark) 0.44f else 0.30f,
+        )
 
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = topPadding, end = endPadding)
                 .size(width = currentWidth, height = currentHeight)
-                .dockGlass(backdrop = backdrop, shape = { shape })
+                .glassSurface(
+                    backdrop = backdrop,
+                    shape = { shape },
+                    tintColor = menuTint,
+                    blurRadius = menuBlurRadius,
+                    refractionHeight = 12.dp,
+                    refractionAmount = menuRefractionAmount,
+                    depthEffect = true,
+                    chromaticAberration = false,
+                )
+                .border(0.5.dp, menuOutlineColor, shape)
                 .clip(shape),
             contentAlignment = Alignment.TopEnd,
         ) {
@@ -327,7 +352,7 @@ private fun ActionMenuRow(
             .heightIn(min = height)
             .graphicsLayer {
                 alpha = opacity
-                translationY = -8.dp.toPx() * (1f - opacity)
+                translationY = -12.dp.toPx() * (1f - opacity)
             }
             .clickable(enabled = opacity > 0.6f, onClick = onClick)
             .padding(horizontal = LiquidGlassActionMenuDefaults.MenuHorizontalInset),

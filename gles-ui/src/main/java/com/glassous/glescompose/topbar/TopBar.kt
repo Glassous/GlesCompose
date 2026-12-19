@@ -5,6 +5,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -95,7 +96,10 @@ fun GlassTopBarIconButton(
     val backdrop = LocalPageContentBackdrop.current
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val isDark = isDarkSurface()
-    val tintColor = defaultTonalCardColor().copy(alpha = if (isDark) 0.48f else 0.54f)
+    val tintColor = defaultTonalCardColor().copy(alpha = if (isDark) 0.62f else 0.68f)
+    val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (isDark) 0.36f else 0.28f
+    )
 
     IconButton(
         shapes = IconButtonDefaults.shapes(),
@@ -106,13 +110,14 @@ fun GlassTopBarIconButton(
                 backdrop = backdrop,
                 shape = { CircleShape },
                 tintColor = tintColor,
-                blurRadius = 6.dp,
-                refractionHeight = 12.dp,
-                refractionAmount = 28.dp,
+                blurRadius = 14.dp,
+                refractionHeight = 10.dp,
+                refractionAmount = 20.dp,
                 liquidGlassEnabled = liquidGlassEnabled,
                 depthEffect = true,
-                chromaticAberration = true,
-            ),
+                chromaticAberration = false,
+            )
+            .border(0.5.dp, outlineColor, CircleShape),
         colors = IconButtonDefaults.iconButtonColors(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -127,11 +132,13 @@ fun GlassTopBarIconButton(
 @Composable
 fun PageBackdropBox(
     modifier: Modifier = Modifier,
+    backgroundColor: Color = MaterialTheme.colorScheme.background,
     topBar: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) = PageBackdropBox(
     contentBackdrop = rememberLayerBackdrop(),
     modifier = modifier,
+    backgroundColor = backgroundColor,
     topBar = topBar,
     content = content,
 )
@@ -141,6 +148,7 @@ fun PageBackdropBox(
 fun PageBackdropBox(
     contentBackdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
+    backgroundColor: Color = MaterialTheme.colorScheme.background,
     topBar: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -148,7 +156,8 @@ fun PageBackdropBox(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(contentBackdrop),
+                .layerBackdrop(contentBackdrop)
+                .background(backgroundColor),
             content = content,
         )
         CompositionLocalProvider(LocalPageContentBackdrop provides contentBackdrop) {

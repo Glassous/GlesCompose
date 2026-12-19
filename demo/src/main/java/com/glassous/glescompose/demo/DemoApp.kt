@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -42,18 +44,24 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SentimentSatisfiedAlt
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -75,6 +83,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
+import com.glassous.glescompose.dialog.LiquidGlassDialog
+import com.glassous.glescompose.dialog.LiquidGlassDialogHost
+import com.glassous.glescompose.dialog.LocalLiquidGlassDialogHost
+import com.glassous.glescompose.dialog.rememberLiquidGlassDialogHostState
 import com.glassous.glescompose.dock.NavigationDock
 import com.glassous.glescompose.dock.NavigationDockCollapseState
 import com.glassous.glescompose.dock.NavigationDockDestination
@@ -87,6 +100,7 @@ import com.glassous.glescompose.dock.rememberNavigationDockCollapseState
 import com.glassous.glescompose.drawer.GaussianDrawerLayout
 import com.glassous.glescompose.drawer.rememberGaussianDrawerColors
 import com.glassous.glescompose.drawer.rememberGaussianDrawerState
+import com.glassous.glescompose.emoji.EmojiPicker
 import com.glassous.glescompose.glass.LiquidGlassActionMenuItem
 import com.glassous.glescompose.glass.LiquidGlassActionMenuOverlay
 import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
@@ -116,7 +130,10 @@ import com.glassous.glescompose.sheet.FloatingBottomSheetHost
 import com.glassous.glescompose.sheet.LocalFloatingBottomSheetHost
 import com.glassous.glescompose.sheet.FloatingBottomSheetScope
 import com.glassous.glescompose.sheet.FloatingBottomSheetState
+import com.glassous.glescompose.sheet.FloatingSheetMenuRow
 import com.glassous.glescompose.sheet.FloatingSheetSectionPosition
+import com.glassous.glescompose.sheet.FloatingSheetSubPageHeader
+import com.glassous.glescompose.sheet.FloatingSheetSubPageHost
 import com.glassous.glescompose.sheet.PeekableFloatingBottomSheet
 import com.glassous.glescompose.sheet.rememberFloatingBottomSheetHostState
 import com.glassous.glescompose.sheet.rememberFloatingBottomSheetState
@@ -141,6 +158,7 @@ private sealed interface DemoRoute {
     data object SidebarDetail : DemoRoute
     data object PeekPanel : DemoRoute
     data object ChatPanel : DemoRoute
+    data object EmojiPicker : DemoRoute
 }
 
 @Composable
@@ -150,10 +168,13 @@ fun DemoApp(
     onThemeModeChange: (DemoThemeMode) -> Unit,
 ) {
     val hostState = rememberFloatingBottomSheetHostState()
+    val dialogHostState = rememberLiquidGlassDialogHostState()
     val secondaryHostState = rememberSecondaryPageHostState(maxDepth = 4)
     val dockCollapseState = rememberNavigationDockCollapseState()
     var liquidGlassEnabled by rememberSaveable { mutableStateOf(true) }
     var showStandardSheet by remember { mutableStateOf(false) }
+    var showAlertDialog by remember { mutableStateOf(false) }
+    var showCustomDialog by remember { mutableStateOf(false) }
     val sheetState = rememberFloatingBottomSheetState()
     val rootBackdrop = rememberLayerBackdrop()
 
@@ -163,6 +184,7 @@ fun DemoApp(
     CompositionLocalProvider(
         LocalLiquidGlassEnabled provides liquidGlassEnabled,
         LocalFloatingBottomSheetHost provides hostState,
+        LocalLiquidGlassDialogHost provides dialogHostState,
         LocalTopContentInset provides statusTop,
         LocalBottomContentInset provides bottomInset,
     ) {
@@ -172,11 +194,12 @@ fun DemoApp(
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // 根内容录制到 rootBackdrop，供导航坞与 BottomSheet 采样
+                // 根内容录制到 rootBackdrop，显式带不透明背景避免玻璃在文字处采样到透明通道
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .layerBackdrop(rootBackdrop)
+                        .background(MaterialTheme.colorScheme.background)
                 ) {
                     SecondaryPageHost(
                         state = secondaryHostState,
@@ -190,12 +213,15 @@ fun DemoApp(
                                 onToggleLiquidGlass = { liquidGlassEnabled = !liquidGlassEnabled },
                                 dockCollapseState = dockCollapseState,
                                 onOpenSheet = { showStandardSheet = true },
+                                onOpenAlertDialog = { showAlertDialog = true },
+                                onOpenCustomDialog = { showCustomDialog = true },
                             )
                         }
                     ) { destination ->
                         DemoSecondaryPage(
                             destination = destination,
                             onOpenSheet = { showStandardSheet = true },
+                            onOpenAlertDialog = { showAlertDialog = true },
                         )
                     }
                 }
@@ -205,12 +231,90 @@ fun DemoApp(
                         hostState = hostState,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    LiquidGlassDialogHost(
+                        hostState = dialogHostState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     if (showStandardSheet) {
                         FloatingBottomSheet(
                             onDismissRequest = { showStandardSheet = false },
                             sheetState = sheetState,
                         ) {
                             DemoSheetContent(sheetState = sheetState)
+                        }
+                    }
+                    if (showAlertDialog) {
+                        LiquidGlassAlertDialog(
+                            onDismissRequest = { showAlertDialog = false },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            title = { Text("液态玻璃确认弹窗") },
+                            text = {
+                                Text(
+                                    "当前弹窗使用 LiquidGlassAlertDialog 渲染，打开时采用更大振幅的弹簧过冲动画，并自动采样下方文字与卡片背景。"
+                                )
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = { showAlertDialog = false },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Text("取消")
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = { showAlertDialog = false },
+                                    shapes = ButtonDefaults.shapes(),
+                                ) {
+                                    Text("知道了")
+                                }
+                            },
+                        )
+                    }
+                    if (showCustomDialog) {
+                        LiquidGlassDialog(
+                            onDismissRequest = { showCustomDialog = false },
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = "自定义 LiquidGlassDialog",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "支持任意自定义槽位内容、点击遮罩关闭、返回键关闭，以及更明显的 Q 弹弹簧展开效果。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                ToggleRow(
+                                    title = "液态玻璃材质",
+                                    subtitle = "可在弹窗内实时切换玻璃开关观察差异",
+                                    checked = liquidGlassEnabled,
+                                    onCheckedChange = { liquidGlassEnabled = it },
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { showCustomDialog = false },
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text("关闭")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -228,6 +332,8 @@ private fun MainScreen(
     onToggleLiquidGlass: () -> Unit,
     dockCollapseState: NavigationDockCollapseState,
     onOpenSheet: () -> Unit,
+    onOpenAlertDialog: () -> Unit,
+    onOpenCustomDialog: () -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val drawerState = rememberGaussianDrawerState()
@@ -276,6 +382,10 @@ private fun MainScreen(
                         coroutineScope.launch { drawerState.close() }
                         onOpenSheet()
                     },
+                    onOpenAlertDialog = {
+                        coroutineScope.launch { drawerState.close() }
+                        onOpenAlertDialog()
+                    },
                     onOpenSidebarPage = {
                         // 与 Whitz 一致：打开二级页面时不关闭侧栏，让共享元素从侧栏行完整展开 / 飞回
                         navigator?.push(DemoRoute.SidebarDetail, DemoOrigin.SIDEBAR_DETAIL)
@@ -293,7 +403,8 @@ private fun MainScreen(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(dockBackdrop),
+                        .layerBackdrop(dockBackdrop)
+                        .background(MaterialTheme.colorScheme.background),
                     beyondViewportPageCount = 3,
                     userScrollEnabled = false,
                 ) { page ->
@@ -307,6 +418,7 @@ private fun MainScreen(
                                     navigator?.replace(DemoRoute.LevelOne, DemoOrigin.LEVEL_ONE)
                                 },
                                 onOpenSheet = onOpenSheet,
+                                onOpenAlertDialog = onOpenAlertDialog,
                             )
 
                             1 -> ComponentsTab(
@@ -315,11 +427,16 @@ private fun MainScreen(
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 onToggleLiquidGlass = onToggleLiquidGlass,
                                 onOpenSheet = onOpenSheet,
+                                onOpenAlertDialog = onOpenAlertDialog,
+                                onOpenCustomDialog = onOpenCustomDialog,
                                 onOpenPeekPage = {
                                     navigator?.replace(DemoRoute.PeekPanel, DemoOrigin.PEEK_PANEL)
                                 },
                                 onOpenChatPanelPage = {
                                     navigator?.replace(DemoRoute.ChatPanel, DemoOrigin.CHAT_PANEL)
+                                },
+                                onOpenEmojiPickerPage = {
+                                    navigator?.replace(DemoRoute.EmojiPicker, DemoOrigin.EMOJI_PICKER)
                                 },
                             )
 
@@ -359,10 +476,11 @@ private fun HomeTab(
     onOpenDrawer: () -> Unit,
     onOpenLevelOne: () -> Unit,
     onOpenSheet: () -> Unit,
+    onOpenAlertDialog: () -> Unit,
 ) {
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
-    // 首页内容单独录制为 Backdrop，供顶部侧栏按钮与右上角呼出菜单采样实现液态玻璃效果
+    // 首页内容单独录制为 Backdrop，显式铺设不透明背景色以保证文字在液态玻璃下柔和过渡
     val headerBackdrop = rememberLayerBackdrop()
     val menuState = rememberLiquidGlassActionMenuState()
     val scope = rememberCoroutineScope()
@@ -373,6 +491,7 @@ private fun HomeTab(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(headerBackdrop)
+                .background(MaterialTheme.colorScheme.background)
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -434,6 +553,29 @@ private fun HomeTab(
                         }
                     }
                 }
+                item {
+                    Surface(
+                        shape = MaterialTheme.shapes.largeIncreased,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "液态玻璃文字背板测试",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "向上滚动这段高对比度文字，使其经过顶部菜单按钮、右上角展开的呼出菜单以及底部导航坞下方，观察磨砂模糊、折射与前景文字可读性。关闭色散并提升背景采样实底后，不会再出现文字重影与彩边。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
                 items(6) { index ->
                     SampleCard(
                         title = "示例内容卡片 ${index + 1}",
@@ -463,8 +605,12 @@ private fun HomeTab(
         LiquidGlassActionMenuOverlay(
             items = listOf(
                 LiquidGlassActionMenuItem.Action(
-                    label = "操作一",
+                    label = "打开 BottomSheet",
                     onClick = onOpenSheet,
+                ),
+                LiquidGlassActionMenuItem.Action(
+                    label = "打开液态玻璃弹窗",
+                    onClick = onOpenAlertDialog,
                 ),
                 LiquidGlassActionMenuItem.Toggle(
                     label = "液态玻璃",
@@ -472,7 +618,7 @@ private fun HomeTab(
                     onCheckedChange = { if (it != liquidGlassEnabled) onToggleLiquidGlass() },
                 ),
                 LiquidGlassActionMenuItem.Action(
-                    label = "操作二",
+                    label = "进入二级页面",
                     onClick = onOpenLevelOne,
                 ),
             ),
@@ -482,6 +628,7 @@ private fun HomeTab(
             endPadding = 12.dp,
         ) { state ->
             IconButton(
+                shapes = IconButtonDefaults.shapes(),
                 onClick = {
                     if (!isRefreshing) {
                         isRefreshing = true
@@ -495,15 +642,13 @@ private fun HomeTab(
                 modifier = Modifier.size(48.dp),
             ) {
                 if (isRefreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                    )
+                    LoadingIndicator(modifier = Modifier.size(24.dp))
                 } else {
                     Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "刷新")
                 }
             }
             IconButton(
+                shapes = IconButtonDefaults.shapes(),
                 onClick = { state.expand() },
                 interactionSource = state.triggerInteractionSource,
                 modifier = Modifier.size(48.dp),
@@ -521,8 +666,11 @@ private fun ComponentsTab(
     liquidGlassEnabled: Boolean,
     onToggleLiquidGlass: () -> Unit,
     onOpenSheet: () -> Unit,
+    onOpenAlertDialog: () -> Unit,
+    onOpenCustomDialog: () -> Unit,
     onOpenPeekPage: () -> Unit,
     onOpenChatPanelPage: () -> Unit,
+    onOpenEmojiPickerPage: () -> Unit,
 ) {
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
@@ -548,11 +696,37 @@ private fun ComponentsTab(
             item {
                 Button(
                     onClick = onOpenSheet,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("打开悬浮 BottomSheet")
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = onOpenAlertDialog,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(imageVector = Icons.Rounded.ChatBubbleOutline, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("确认弹窗")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenCustomDialog,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(imageVector = Icons.Rounded.AutoAwesome, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("自定义弹窗")
+                    }
                 }
             }
             item {
@@ -619,6 +793,15 @@ private fun ComponentsTab(
                     subtitle = "折叠缩入底边，上拉展开为四边悬浮玻璃卡片",
                     colors = listOf(Color(0xFF00897B), Color(0xFF26C6DA)),
                     onClick = onOpenPeekPage,
+                )
+            }
+            item {
+                DemoPageEntryCard(
+                    origin = DemoOrigin.EMOJI_PICKER,
+                    title = "Emoji 选择器",
+                    subtitle = "透明 Unicode 表情网格，支持分类与最近使用",
+                    colors = listOf(Color(0xFFF59E0B), Color(0xFFEF4444)),
+                    onClick = onOpenEmojiPickerPage,
                 )
             }
             items(4) { index ->
@@ -765,6 +948,7 @@ private fun DemoDrawerContent(
     onToggleDarkTheme: () -> Unit,
     onToggleLiquidGlass: () -> Unit,
     onOpenSheet: () -> Unit,
+    onOpenAlertDialog: () -> Unit,
     onOpenSidebarPage: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -805,7 +989,11 @@ private fun DemoDrawerContent(
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+                    IconButton(
+                        onClick = onClose,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(34.dp),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "关闭侧栏",
@@ -838,6 +1026,11 @@ private fun DemoDrawerContent(
                         icon = Icons.Rounded.Layers,
                         label = "打开 BottomSheet",
                         onClick = onOpenSheet,
+                    )
+                    DrawerActionRow(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        label = "打开液态玻璃弹窗",
+                        onClick = onOpenAlertDialog,
                     )
 
                     Spacer(Modifier.height(8.dp))
@@ -949,6 +1142,7 @@ private fun DrawerSwitchRow(
 private fun DemoSecondaryPage(
     destination: SecondaryPageDestination,
     onOpenSheet: () -> Unit,
+    onOpenAlertDialog: () -> Unit,
 ) {
     val navigator = LocalSecondaryPageNavigator.current ?: return
     when (destination.route) {
@@ -981,6 +1175,11 @@ private fun DemoSecondaryPage(
         DemoRoute.ChatPanel -> ChatPanelPage(
             onBack = { navigator.pop() },
             onOpenSheet = onOpenSheet,
+        )
+
+        DemoRoute.EmojiPicker -> EmojiPickerPage(
+            onBack = { navigator.pop() },
+            onOpenAlertDialog = onOpenAlertDialog,
         )
 
         else -> Unit
@@ -1065,6 +1264,7 @@ private fun LevelOnePage(
             item {
                 Button(
                     onClick = onOpenSheet,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
@@ -1107,6 +1307,7 @@ private fun LevelTwoPage(
             item {
                 Button(
                     onClick = onOpenSheet,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
@@ -1159,6 +1360,7 @@ private fun SidebarDetailPage(
             item {
                 Button(
                     onClick = onOpenSheet,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
@@ -1199,6 +1401,7 @@ private fun SharedActionPage(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(peekBackdrop)
+                    .background(MaterialTheme.colorScheme.background)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(
@@ -1230,14 +1433,16 @@ private fun SharedActionPage(
                 }
                 Button(
                     onClick = onOpenSheet,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("打开 FloatingBottomSheet")
                 }
-                Button(
+                FilledTonalButton(
                     onClick = { showPeek = !showPeek },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(imageVector = Icons.Rounded.Share, contentDescription = null)
@@ -1290,7 +1495,8 @@ private fun PeekPanelPage(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(peekBackdrop),
+                    .layerBackdrop(peekBackdrop)
+                    .background(MaterialTheme.colorScheme.background),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -1423,6 +1629,7 @@ private fun ChatPanelPage(
                     item {
                         Button(
                             onClick = onOpenSheet,
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
@@ -1452,6 +1659,89 @@ private fun ChatPanelPage(
             ) {
                 NeutralDemoList(bottomPadding = bottomInset)
             }
+        }
+    }
+}
+
+@Composable
+private fun EmojiPickerPage(
+    onBack: () -> Unit,
+    onOpenAlertDialog: () -> Unit,
+) {
+    var selectedEmoji by rememberSaveable { mutableStateOf("✨") }
+    var recentEmojis by rememberSaveable { mutableStateOf("✨😀🚀🎨💎") }
+    val bottomInset = LocalBottomContentInset.current
+
+    PageBackdropBox(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            FixedPageTopBar(
+                title = "Emoji 选择器",
+                onBack = onBack,
+                actions = {
+                    GlassTopBarIconButton(onClick = onOpenAlertDialog, size = 44.dp) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "打开液态玻璃弹窗",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = pageTopBarTopPadding()),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.largeIncreased,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(text = selectedEmoji, fontSize = 36.sp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "当前选中 Emoji",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "最近：$recentEmojis",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenAlertDialog,
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text("弹窗")
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            EmojiPicker(
+                onEmojiSelected = { emoji ->
+                    selectedEmoji = emoji
+                    if (!recentEmojis.startsWith(emoji)) {
+                        recentEmojis = (emoji + recentEmojis.replace(emoji, "")).take(12)
+                    }
+                },
+                bottomContentPadding = bottomInset + 16.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            )
         }
     }
 }
@@ -1578,6 +1868,7 @@ private fun PeekDemoContent(
         }
         Button(
             onClick = onOpenSheet,
+            shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(imageVector = Icons.Rounded.Layers, contentDescription = null)
@@ -1592,6 +1883,27 @@ private fun PeekDemoContent(
     }
 }
 
+private enum class DemoSheetPage {
+    Main,
+    Options,
+    Controls,
+    Cards,
+}
+
+private data class DemoOptionItem(
+    val id: String?,
+    val title: String,
+    val subtitle: String,
+)
+
+private val DemoOptions = listOf(
+    DemoOptionItem(null, "默认选项", "系统默认配置"),
+    DemoOptionItem("option-1", "选项一", "示例说明文本 A"),
+    DemoOptionItem("option-2", "选项二", "示例说明文本 B"),
+    DemoOptionItem("option-3", "选项三", "示例说明文本 C"),
+    DemoOptionItem("option-4", "选项四", "示例说明文本 D"),
+)
+
 @Composable
 private fun FloatingBottomSheetScope.DemoSheetContent(
     sheetState: FloatingBottomSheetState,
@@ -1599,94 +1911,233 @@ private fun FloatingBottomSheetScope.DemoSheetContent(
     val coroutineScope = rememberCoroutineScope()
     val metrics = sheetMetrics
     val glassColor = MaterialTheme.colorScheme.surfaceContainerLow
+    var currentPage by remember { mutableStateOf(DemoSheetPage.Main) }
+    var selectedOptionId by remember { mutableStateOf<String?>(null) }
+    val selectedOption = DemoOptions.firstOrNull { it.id == selectedOptionId } ?: DemoOptions.first()
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = handleTopInset, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(top = handleTopInset),
     ) {
-        SheetGlassSurface(
-            shape = metrics.concentricCardShape(FloatingSheetSectionPosition.Top),
-            color = glassColor,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "悬浮 BottomSheet",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "拖拽把手或内容可半展开 / 全展开停靠，支持嵌套滚动、点击遮罩关闭与预测性返回缩放退场。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        SheetGlassSurface(
-            shape = metrics.concentricCardShape(FloatingSheetSectionPosition.Middle),
-            color = glassColor,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "状态控制",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { coroutineScope.launch { sheetState.expand() } }) {
-                        Text("expand")
-                    }
-                    FilledTonalButton(onClick = { coroutineScope.launch { sheetState.partialExpand() } }) {
-                        Text("partial")
+        FloatingSheetSubPageHost(
+            page = currentPage,
+            rootPage = DemoSheetPage.Main,
+            onBack = { currentPage = DemoSheetPage.Main },
+        ) { page ->
+            when (page) {
+                DemoSheetPage.Main -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FloatingSheetMenuRow(
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            title = "选项切换：${selectedOption.title}",
+                            subtitle = selectedOption.subtitle,
+                            highlighted = selectedOptionId != null,
+                            shape = metrics.concentricCardShape(FloatingSheetSectionPosition.Top),
+                            onClick = { currentPage = DemoSheetPage.Options },
+                        )
+                        FloatingSheetMenuRow(
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Layers,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            title = "状态与高度控制",
+                            subtitle = "expand / partial / hide / dismiss",
+                            shape = metrics.concentricCardShape(FloatingSheetSectionPosition.Middle),
+                            onClick = { currentPage = DemoSheetPage.Controls },
+                        )
+                        FloatingSheetMenuRow(
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Widgets,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            title = "同心圆角卡片列表",
+                            subtitle = "查看不同高度二级页的平滑切换与预测性返回",
+                            shape = metrics.concentricCardShape(FloatingSheetSectionPosition.Bottom),
+                            onClick = { currentPage = DemoSheetPage.Cards },
+                        )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { coroutineScope.launch { sheetState.hide() } }) {
-                        Text("hide")
-                    }
-                    OutlinedButton(onClick = { dismiss() }) {
-                        Text("dismiss")
+
+                DemoSheetPage.Options -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FloatingSheetSubPageHeader(
+                            title = "选择选项",
+                            onBack = { currentPage = DemoSheetPage.Main },
+                            trailing = {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Text(
+                                        text = "${DemoOptions.size} 项",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            },
+                        )
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false),
+                            contentPadding = PaddingValues(bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(DemoOptions.size) { index ->
+                                val option = DemoOptions[index]
+                                val isSelected = option.id == selectedOptionId
+                                val position = when (index) {
+                                    0 -> FloatingSheetSectionPosition.Top
+                                    DemoOptions.lastIndex -> FloatingSheetSectionPosition.Bottom
+                                    else -> FloatingSheetSectionPosition.Middle
+                                }
+                                FloatingSheetMenuRow(
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    title = option.title,
+                                    subtitle = option.subtitle,
+                                    highlighted = isSelected,
+                                    showArrow = false,
+                                    shape = metrics.concentricCardShape(position),
+                                    onClick = {
+                                        selectedOptionId = option.id
+                                        currentPage = DemoSheetPage.Main
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        repeat(4) { index ->
-            val position = if (index == 3) {
-                FloatingSheetSectionPosition.Bottom
-            } else {
-                FloatingSheetSectionPosition.Middle
-            }
-            SheetGlassSurface(
-                shape = metrics.concentricCardShape(position),
-                color = glassColor,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "同心圆角卡片 ${index + 1}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = "内层圆角 = max(最小半径, 外层圆角 - 内边距)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                DemoSheetPage.Controls -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        FloatingSheetSubPageHeader(
+                            title = "状态控制",
+                            onBack = { currentPage = DemoSheetPage.Main },
+                        )
+                        SheetGlassSurface(
+                            shape = metrics.concentricCardShape(FloatingSheetSectionPosition.Full),
+                            color = glassColor,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = "通过 M3E ButtonGroup 切换悬浮面板停靠状态：",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                // material3 1.5.0 的 ButtonGroupMeasurePolicy 在 minWidth == maxWidth（如 fillMaxWidth）时
+                                // 会触发 constraints.copy(maxWidth = remaining) 崩溃，使用无固定 minWidth 的约束测量。
+                                ButtonGroup(
+                                    overflowIndicator = { menuState ->
+                                        ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+                                    },
+                                ) {
+                                    clickableItem(
+                                        onClick = { coroutineScope.launch { sheetState.expand() } },
+                                        label = "expand",
+                                    )
+                                    clickableItem(
+                                        onClick = { coroutineScope.launch { sheetState.partialExpand() } },
+                                        label = "partial",
+                                    )
+                                    clickableItem(
+                                        onClick = { coroutineScope.launch { sheetState.hide() } },
+                                        label = "hide",
+                                    )
+                                    clickableItem(
+                                        onClick = { dismiss() },
+                                        label = "dismiss",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                DemoSheetPage.Cards -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FloatingSheetSubPageHeader(
+                            title = "同心圆角卡片",
+                            onBack = { currentPage = DemoSheetPage.Main },
+                        )
+                        repeat(4) { index ->
+                            val position = when (index) {
+                                0 -> FloatingSheetSectionPosition.Top
+                                3 -> FloatingSheetSectionPosition.Bottom
+                                else -> FloatingSheetSectionPosition.Middle
+                            }
+                            SheetGlassSurface(
+                                shape = metrics.concentricCardShape(position),
+                                color = glassColor,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "同心圆角卡片 ${index + 1}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = "右滑或系统返回可跟手预测性退回上一级菜单",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -250,8 +250,8 @@ fun SheetGlassSurface(
 @Composable
 internal fun dockGlassTint(): Color {
     val colors = MaterialTheme.colorScheme
-    return if (colors.surface.luminance() < .5f) colors.surfaceContainerHigh.copy(alpha = .48f)
-    else colors.surfaceBright.copy(alpha = .52f)
+    return if (colors.surface.luminance() < .5f) colors.surfaceContainerHigh.copy(alpha = .60f)
+    else colors.surfaceBright.copy(alpha = .66f)
 }
 
 @Composable
@@ -262,6 +262,6 @@ internal fun Modifier.dockGlass(
     enabled: Boolean = LocalLiquidGlassEnabled.current
 ) = glassSurface(
     backdrop = backdrop, shape = shape, tintColor = tint,
-    blurRadius = 6.dp, refractionHeight = 12.dp, refractionAmount = 28.dp,
-    liquidGlassEnabled = enabled, depthEffect = true, chromaticAberration = true
+    blurRadius = 14.dp, refractionHeight = 12.dp, refractionAmount = 22.dp,
+    liquidGlassEnabled = enabled, depthEffect = true, chromaticAberration = false
 )

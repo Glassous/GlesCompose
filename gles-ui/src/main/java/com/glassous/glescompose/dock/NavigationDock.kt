@@ -904,7 +904,7 @@ fun NavigationDock(
                     lensColor,
                     lensLiftColor,
                     0.08f * liftFraction,
-                ).copy(alpha = if (isDarkDock) 0.34f else 0.38f)
+                ).copy(alpha = if (isDarkDock) 0.48f else 0.54f)
                 Box(
                     modifier = Modifier
                         .lensRectPlacement(lens, lift, extentPx, lensGrowthPx, vertical)
@@ -912,12 +912,12 @@ fun NavigationDock(
                             backdrop = rootBackdrop,
                             shape = { CircleShape },
                             tintColor = resolvedLensColor,
-                            blurRadius = 6.dp,
-                            refractionHeight = (12f + 4f * liftFraction).dp,
-                            refractionAmount = (28f + 10f * liftFraction).dp,
+                            blurRadius = 14.dp,
+                            refractionHeight = (10f + 4f * liftFraction).dp,
+                            refractionAmount = (20f + 8f * liftFraction).dp,
                             liquidGlassEnabled = liquidGlassEnabled,
                             depthEffect = true,
-                            chromaticAberration = true,
+                            chromaticAberration = false,
                         )
                 )
 

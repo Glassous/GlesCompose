@@ -191,12 +191,12 @@ private fun <T> GlassSegmentedControl(
     val inset = 4.dp
     val insetPx = with(density) { inset.toPx() }
     val isDark = isDarkSurface()
-    // 与底部导航坞护栏色保持一致：深色 #222836 @0.48 / 浅色 White @0.52
+    // 与底部导航坞护栏色保持一致，适当提高磨砂不透明度以保证下方文字透过时仍清晰
     val trackTintColor = (if (isDark) Color(0xFF222836) else Color.White)
-        .copy(alpha = if (isDark) 0.48f else 0.52f)
+        .copy(alpha = if (isDark) 0.60f else 0.66f)
     // 选中透镜与导航坞选中块同源：primaryContainer 半透明
     val lensTintColor = MaterialTheme.colorScheme.primaryContainer
-        .copy(alpha = if (isDark) 0.34f else 0.38f)
+        .copy(alpha = if (isDark) 0.48f else 0.54f)
 
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val lens = rememberResettableSpring(selectedIndex.toFloat())
@@ -342,11 +342,11 @@ private fun <T> GlassSegmentedControl(
                     backdrop = backdrop,
                     shape = { SegmentPill },
                     tintColor = trackTintColor,
-                    blurRadius = 6.dp,
-                    refractionHeight = 12.dp,
-                    refractionAmount = 28.dp,
+                    blurRadius = 14.dp,
+                    refractionHeight = 10.dp,
+                    refractionAmount = 20.dp,
                     depthEffect = true,
-                    chromaticAberration = true,
+                    chromaticAberration = false,
                 ),
         )
         // ② 玻璃透镜（独立层级，跟随弹簧位置与速度果冻形变，不放大）
@@ -376,11 +376,11 @@ private fun <T> GlassSegmentedControl(
                         backdrop = backdrop,
                         shape = { SegmentPill },
                         tintColor = lensTintColor,
-                        blurRadius = 6.dp,
-                        refractionHeight = 12.dp,
-                        refractionAmount = 28.dp,
+                        blurRadius = 14.dp,
+                        refractionHeight = 10.dp,
+                        refractionAmount = 20.dp,
                         depthEffect = true,
-                        chromaticAberration = true,
+                        chromaticAberration = false,
                     ),
             )
         }

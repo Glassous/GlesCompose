@@ -18,7 +18,8 @@ enum class DemoOrigin(
     LEADING_ACTION("demo_card_leading_action", null, 28.dp, scaleOriginContent = false),
     SIDEBAR_DETAIL("demo_card_sidebar_detail", "demo_title_sidebar_detail", 12.dp),
     PEEK_PANEL("demo_card_peek_panel", "demo_title_peek_panel", 20.dp),
-    CHAT_PANEL("demo_card_chat_panel", "demo_title_chat_panel", 20.dp);
+    CHAT_PANEL("demo_card_chat_panel", "demo_title_chat_panel", 20.dp),
+    EMOJI_PICKER("demo_card_emoji_picker", "demo_title_emoji_picker", 20.dp);
 
     override val id: String get() = name
 }
