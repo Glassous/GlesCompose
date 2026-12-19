@@ -59,6 +59,7 @@ private const val PredictiveBackHorizontalPushFraction = 0.065f
  *   实现“缩小偏移窗口 → 原入口卡片”起止零跳变的无缝衔接；
  * - [floating] 为 true 时不绘制整页圆角、投影、描边与底色，由页面内容自行绘制透明头部。
  *
+ * @param shareContainer 仅共享独立图片时设为 false，保留页面来源和预测性返回，不缩放整页边界。
  * @param backgroundColor 非 floating 时的页面底色，默认取主题 `background`。
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -72,6 +73,7 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     modifier: Modifier = Modifier,
     floating: Boolean = false,
     backgroundColor: Color = MaterialTheme.colorScheme.background,
+    shareContainer: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val sharedScope = LocalSharedTransitionScope.current
@@ -117,7 +119,7 @@ fun AnimatedVisibilityScope.SecondaryPageSurface(
     val hasOrigin = origin != null && !suppressShared
     val zBase = hostLevel * SecondaryOverlayZStep
 
-    val sharedContainerModifier = if (origin != null && sharedScope != null && !suppressShared) {
+    val sharedContainerModifier = if (shareContainer && origin != null && sharedScope != null && !suppressShared) {
         with(sharedScope) {
             // 使用稳定的 OverlayClip + scaleToBounds：
             // 1) 目标页只在全屏尺寸下测量一次，进出缩放全程 GPU 矩阵变换，彻底消除从圆形按钮展开/收起时的逐帧重排卡顿；

@@ -86,6 +86,10 @@ object ChatPanelKeys {
     const val Name = "gles_chat_panel_name"
 }
 
+/** 透明插画可完全跳过圆形裁切、填充和描边。 */
+private fun Modifier.avatarFrame(enabled: Boolean, surface: Color, line: Color): Modifier =
+    if (enabled) clip(CircleShape).background(surface).border(1.dp, line, CircleShape) else this
+
 /** 头像与昵称使用和面板相同的缓动，拖动和取消时均能沿原路径定位。 */
 val ChatPanelBoundsTransform = BoundsTransform { _, _ ->
     tween<Rect>(GlesMotion.ScreenMillis, easing = FastOutSlowInEasing)
@@ -106,6 +110,7 @@ fun ChatProfileHeader(
     title: String,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    showAvatarFrame: Boolean = true,
     avatar: @Composable (Modifier) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -149,9 +154,7 @@ fun ChatProfileHeader(
             Box(
                 modifier = avatarSharedModifier
                     .size(60.dp)
-                    .clip(CircleShape)
-                    .background(surface)
-                    .border(1.dp, line, CircleShape),
+                    .avatarFrame(showAvatarFrame, surface, line),
                 contentAlignment = Alignment.Center,
             ) {
                 avatar(Modifier.fillMaxSize())
@@ -186,6 +189,7 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     onEditAvatar: (() -> Unit)? = null,
     onEditName: (() -> Unit)? = null,
     edgeFeatherEnabled: Boolean = true,
+    showAvatarFrame: Boolean = true,
     content: @Composable () -> Unit = {},
 ) = ChatPanelOverlay(
     motion = motion,
@@ -198,6 +202,7 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     onEditAvatar = onEditAvatar,
     onEditName = onEditName,
     edgeFeatherEnabled = edgeFeatherEnabled,
+    showAvatarFrame = showAvatarFrame,
     content = content,
 )
 
@@ -214,6 +219,7 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     onEditAvatar: (() -> Unit)? = null,
     onEditName: (() -> Unit)? = null,
     edgeFeatherEnabled: Boolean = true,
+    showAvatarFrame: Boolean = true,
     content: @Composable () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -367,6 +373,7 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
                     ),
                     height = headerHeight - 20.dp * expanded,
                     avatarModifier = avatarSharedModifier,
+                    showAvatarFrame = showAvatarFrame,
                     nameModifier = nameSharedModifier,
                     title = title,
                     avatar = avatar,
@@ -388,6 +395,7 @@ private fun ChatPanelHeader(
     modifier: Modifier,
     height: Dp,
     avatarModifier: Modifier,
+    showAvatarFrame: Boolean,
     nameModifier: Modifier,
     title: String,
     avatar: @Composable (Modifier) -> Unit,
@@ -417,9 +425,7 @@ private fun ChatPanelHeader(
                 Box(
                     modifier = avatarModifier
                         .size(avatarSize)
-                        .clip(CircleShape)
-                        .background(surface)
-                        .border(1.dp, line, CircleShape)
+                        .avatarFrame(showAvatarFrame, surface, line)
                         .then(if (onEditAvatar != null) Modifier.clickable(onClick = onEditAvatar) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {

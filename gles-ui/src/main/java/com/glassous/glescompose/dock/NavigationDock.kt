@@ -1,5 +1,12 @@
 package com.glassous.glescompose.dock
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -41,6 +48,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +120,8 @@ import com.glassous.glescompose.motion.DockSpringSpec
 import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.glescompose.motion.ResettableSpring
 import com.glassous.glescompose.motion.rememberResettableSpring
+import com.glassous.glescompose.navigation.LocalSecondaryActiveOriginsState
+import com.glassous.glescompose.navigation.LocalSharedTransitionScope
 import com.glassous.glescompose.navigation.SecondarySharedOrigin
 import com.glassous.glescompose.navigation.SharedCardOriginContainer
 import com.kyant.backdrop.Backdrop
@@ -126,6 +136,30 @@ data class NavigationDockDestination(
     val badgeCount: Int = 0,
 )
 
+/** 跨屏插画与目标页面的淡入淡出共用同一时长和曲线。 */
+object DockImageMotion {
+    const val DurationMillis = 420
+    val Easing = CubicBezierEasing(0.32f, 0f, 0.42f, 1f)
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    internal val bounds = BoundsTransform { _, _ -> tween<Rect>(DurationMillis, easing = Easing) }
+}
+
+/** 两端只共享图片本身，独立于外层头像、页面和导航坞的裁剪区域。 */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.sharedDockImage(key: String, visibilityScope: AnimatedVisibilityScope): Modifier {
+    val scope = LocalSharedTransitionScope.current ?: return this
+    return with(scope) {
+        this@sharedDockImage.sharedElement(
+            sharedContentState = rememberSharedContentState(key),
+            animatedVisibilityScope = visibilityScope,
+            boundsTransform = DockImageMotion.bounds,
+            clipInOverlayDuringTransition = remember(scope) { OverlayClip(RectangleShape) },
+            zIndexInOverlay = 26f,
+        )
+    }
+}
+
 /**
  * 导航坞外侧独立的圆形功能按钮（手机横排位于胶囊最左侧，平板竖排位于胶囊上方）。
  */
@@ -136,6 +170,12 @@ data class NavigationDockLeadingAction(
     val sharedOrigin: SecondarySharedOrigin? = null,
     /** 位图图标资源（优先于 [glyph]），用于彩色插画类入口，不套 Material 单色 tint */
     val imageRes: Int? = null,
+    /**
+     * 插画与目标页面同名共享元素（如聊天面板头像）的键：
+     * 非空且位于 [SharedTransitionScope] 内时，入口插画会在所属次级页面打开期间脱离按钮，
+     * 以头像级共享元素飞行到目标页面的同名元素位置；为 null 时保持原有整体容器共享。
+     */
+    val imageSharedKey: String? = null,
     /** 回传按钮中心在根坐标系中的位置，供导览完成星光彩蛋精确定位 */
     val onPositionedInRoot: ((Offset) -> Unit)? = null,
     /** 递增时触发一次轻盈的 MD3E 弹性跃动与柔蓝光环（0 表示无） */
@@ -1012,6 +1052,7 @@ fun NavigationDock(
 /**
  * 导航坞外侧独立的圆形 AI 入口按钮：与主胶囊同材质、同双层投影，拥有完整圆形触控区域和无障碍标签。
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun DockLeadingCircleButton(
     action: NavigationDockLeadingAction,
@@ -1137,12 +1178,40 @@ private fun DockLeadingCircleButton(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    painter = cachedImagePainter,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                val imageSharedKey = action.imageSharedKey
+                val sharedScope = LocalSharedTransitionScope.current
+                if (imageSharedKey != null && sharedScope != null) {
+                    // 入口插画与目标页面同名元素（如聊天面板头像）做头像级共享：
+                    // 所属次级页面打开期间隐藏按钮内的原插画，由共享元素负责飞行与落位，
+                    // 关闭后重新进入以驱动反向飞回。
+                    val activeOrigins = LocalSecondaryActiveOriginsState.current
+                    val originOpened by remember(action.sharedOrigin, activeOrigins) {
+                        derivedStateOf {
+                            val origin = action.sharedOrigin
+                            origin != null && origin in activeOrigins.value
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = !originOpened,
+                        enter = EnterTransition.None,
+                        exit = ExitTransition.None,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Image(
+                            painter = cachedImagePainter,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().sharedDockImage(imageSharedKey, this@AnimatedVisibility),
+                        )
+                    }
+                } else {
+                    Image(
+                        painter = cachedImagePainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         } else {
             Box(
@@ -1197,8 +1266,9 @@ private fun DockLeadingCircleButton(
         }
     }
 
+    // 图片共享时不能再由 AnimatedContent 复制一份入口并将整页缩放到它的边界。
     val origin = action.sharedOrigin
-    if (origin != null) {
+    if (origin != null && (action.imageSharedKey == null || cachedImagePainter == null)) {
         // 透明背景插画按钮本身不做圆形裁切，叠加层中保持 RectangleShape，
         // 避免收起末尾被 OverlayClip(CircleShape) 裁成圆圈直至动画结束才恢复原图。
         val overlayShape = if (cachedImagePainter != null) RectangleShape else CircleShape

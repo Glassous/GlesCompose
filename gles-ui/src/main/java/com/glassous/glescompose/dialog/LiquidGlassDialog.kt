@@ -143,6 +143,11 @@ fun rememberLiquidGlassDialogHostState(): LiquidGlassDialogHostState =
 
 val LocalLiquidGlassDialogHost = compositionLocalOf<LiquidGlassDialogHostState?> { null }
 
+/** 供弹窗内容中的按钮请求关闭。宿主先播放退出动画，再回调 onDismissRequest。 */
+val LocalLiquidGlassDialogDismiss = compositionLocalOf<() -> Unit> {
+    error("No LiquidGlassDialog in this composition")
+}
+
 /**
  * 放置在根布局最顶层的液态玻璃弹窗宿主容器（位于 [com.glassous.glescompose.sheet.FloatingBottomSheetHost] 之上）。
  */
@@ -293,7 +298,10 @@ private fun LiquidGlassDialogOverlay(
                     color = Color.Transparent,
                     contentColor = contentColor,
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides contentColor,
+                        LocalLiquidGlassDialogDismiss provides { dismiss() },
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -336,7 +344,9 @@ fun LiquidGlassDialog(
                 color = containerColor,
                 contentColor = contentColor,
             ) {
-                Column(content = content)
+                CompositionLocalProvider(LocalLiquidGlassDialogDismiss provides onDismissRequest) {
+                    Column(content = content)
+                }
             }
         }
         return
