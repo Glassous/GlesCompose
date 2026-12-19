@@ -39,11 +39,14 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,8 +87,11 @@ import com.glassous.glescompose.dock.rememberNavigationDockCollapseState
 import com.glassous.glescompose.drawer.GaussianDrawerLayout
 import com.glassous.glescompose.drawer.rememberGaussianDrawerColors
 import com.glassous.glescompose.drawer.rememberGaussianDrawerState
+import com.glassous.glescompose.glass.LiquidGlassActionMenuItem
+import com.glassous.glescompose.glass.LiquidGlassActionMenuOverlay
 import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
 import com.glassous.glescompose.glass.LiquidGlassSwitch
+import com.glassous.glescompose.glass.rememberLiquidGlassActionMenuState
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.glescompose.glass.LocalRootBackdrop
@@ -124,6 +130,7 @@ import com.glassous.glescompose.topbar.pageTopBarTopPadding
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 演示路由。 */
@@ -293,10 +300,13 @@ private fun MainScreen(
                     Box(modifier = Modifier.fillMaxSize()) {
                         when (page) {
                             0 -> HomeTab(
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                onToggleLiquidGlass = onToggleLiquidGlass,
                                 onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                 onOpenLevelOne = {
                                     navigator?.replace(DemoRoute.LevelOne, DemoOrigin.LEVEL_ONE)
                                 },
+                                onOpenSheet = onOpenSheet,
                             )
 
                             1 -> ComponentsTab(
@@ -344,13 +354,20 @@ private fun MainScreen(
 
 @Composable
 private fun HomeTab(
+    liquidGlassEnabled: Boolean,
+    onToggleLiquidGlass: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenLevelOne: () -> Unit,
+    onOpenSheet: () -> Unit,
 ) {
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
-    // 首页内容单独录制为 Backdrop，供顶部侧栏按钮采样实现液态玻璃效果
+    // 首页内容单独录制为 Backdrop，供顶部侧栏按钮与右上角呼出菜单采样实现液态玻璃效果
     val headerBackdrop = rememberLayerBackdrop()
+    val menuState = rememberLiquidGlassActionMenuState()
+    val scope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -440,6 +457,58 @@ private fun HomeTab(
                     .padding(start = 12.dp, top = 8.dp),
             ) {
                 Icon(imageVector = Icons.Rounded.Menu, contentDescription = "打开侧栏")
+            }
+        }
+
+        LiquidGlassActionMenuOverlay(
+            items = listOf(
+                LiquidGlassActionMenuItem.Action(
+                    label = "操作一",
+                    onClick = onOpenSheet,
+                ),
+                LiquidGlassActionMenuItem.Toggle(
+                    label = "液态玻璃",
+                    checked = liquidGlassEnabled,
+                    onCheckedChange = { if (it != liquidGlassEnabled) onToggleLiquidGlass() },
+                ),
+                LiquidGlassActionMenuItem.Action(
+                    label = "操作二",
+                    onClick = onOpenLevelOne,
+                ),
+            ),
+            backdrop = headerBackdrop,
+            state = menuState,
+            topPadding = topInset + 8.dp,
+            endPadding = 12.dp,
+        ) { state ->
+            IconButton(
+                onClick = {
+                    if (!isRefreshing) {
+                        isRefreshing = true
+                        scope.launch {
+                            delay(1200)
+                            isRefreshing = false
+                        }
+                    }
+                },
+                enabled = !isRefreshing && !state.expanded,
+                modifier = Modifier.size(48.dp),
+            ) {
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "刷新")
+                }
+            }
+            IconButton(
+                onClick = { state.expand() },
+                interactionSource = state.triggerInteractionSource,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = "更多选项")
             }
         }
     }
