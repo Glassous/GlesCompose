@@ -24,7 +24,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
@@ -42,6 +44,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 
 /** 聊天面板头部可折叠行程。 */
@@ -78,7 +81,7 @@ class ChatPanelMotion internal constructor(
         }
 
     suspend fun animateTo(open: Boolean) {
-        // 取消手势从当前画面回弹；确认时沿用正在拖动的返回时间轴。
+        // 确认时沿用正在拖动的返回时间轴。
         val continuing = visibility.targetState == open
         if (!continuing) startAmount = amount
         val duration = if (!open && pinned) GlesMotion.SecondaryExitMillis else GlesMotion.ScreenMillis
@@ -93,6 +96,30 @@ class ChatPanelMotion internal constructor(
         if (!visibility.currentState) return
         if (visibility.targetState) startAmount = amount
         visibility.seekTo(0.37f * progress, targetState = false)
+    }
+
+    internal fun cancelPreview() {
+        if (!visibility.currentState || visibility.targetState) return
+        previewJob?.cancel()
+        previewJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // 保持退出方向和共享元素两端不变，倒放到手势起点后才恢复打开状态。
+            // 直接 animateTo(true) 会交换两端，并从中断位置重新计算共享边界。
+            val from = visibility.fraction
+            val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+            val spec = GlesMotion.cancelBackSpec
+            val duration = (spec.durationMillis * scale * 1_000_000).toLong()
+            if (from > 0f && duration > 0L) {
+                val start = withFrameNanos { it }
+                while (true) {
+                    val elapsed = withFrameNanos { it } - start
+                    if (elapsed >= duration) break
+                    val t = spec.easing.transform(elapsed.toFloat() / duration)
+                    visibility.seekTo(from * (1f - t), targetState = false)
+                }
+                visibility.seekTo(0f, targetState = false)
+            }
+            visibility.snapTo(true)
+        }
     }
 
     var collapse by collapseState
@@ -139,7 +166,7 @@ class ChatPanelMotion internal constructor(
         if (commit) {
             dismiss()
         } else {
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { animateTo(true) }
+            cancelPreview()
         }
     }
 
@@ -246,17 +273,17 @@ fun rememberChatPanelMotion(open: Boolean, handleBack: Boolean, onDismiss: () ->
                 }
             }
         } catch (cancelled: CancellationException) {
-            scope.launch {
-                if (page) {
+            if (page) {
+                scope.launch {
                     val y = motion.touchY
                     val start = motion.back.value.coerceAtLeast(0.001f)
-                    motion.back.animateTo(0f, GlesMotion.springGentle) {
+                    motion.back.animateTo(0f, GlesMotion.cancelBackSpec) {
                         motion.touchY = y * (value / start).coerceIn(0f, 1f)
                     }
                     motion.touchY = 0f
-                } else {
-                    motion.animateTo(true)
                 }
+            } else {
+                motion.cancelPreview()
             }
             throw cancelled
         }

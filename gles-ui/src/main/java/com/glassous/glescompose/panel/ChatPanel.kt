@@ -9,7 +9,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,12 +51,15 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -66,6 +69,7 @@ import com.glassous.glescompose.glass.LocalPageContentBackdrop
 import com.glassous.glescompose.glass.glassSurface
 import com.glassous.glescompose.glass.isDarkSurface
 import com.glassous.glescompose.layout.LocalTopContentInset
+import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.glescompose.navigation.LocalSecondaryHostDepth
 import com.glassous.glescompose.navigation.SecondaryPageSurface
 import com.glassous.glescompose.topbar.GlassTopBarIconButton
@@ -81,13 +85,9 @@ object ChatPanelKeys {
     const val Name = "gles_chat_panel_name"
 }
 
-/** 头像与昵称共享边界形变规格：与全局共享转场弹簧保持一致。 */
+/** 头像与昵称使用和面板相同的缓动，拖动和取消时均能沿原路径定位。 */
 val ChatPanelBoundsTransform = BoundsTransform { _, _ ->
-    spring<Rect>(
-        dampingRatio = 0.88f,
-        stiffness = 420f,
-        visibilityThreshold = Rect(4f, 4f, 4f, 4f),
-    )
+    tween<Rect>(GlesMotion.ScreenMillis, easing = FastOutSlowInEasing)
 }
 
 /**
@@ -95,7 +95,7 @@ val ChatPanelBoundsTransform = BoundsTransform { _, _ ->
  *
  * 必须放在 [SharedTransitionScope] 内并与面板的
  * `motion.transition.AnimatedVisibility { ChatPanelOverlay(...) }` 配合使用：
- * - 点击后打开面板，头像以 `sharedElement`、昵称以 `sharedBounds` 连续飞行到面板顶栏；
+ * - 点击后打开面板，头像和昵称以 `sharedElement` 连续飞行到面板顶栏；
  * - 面板打开期间自身隐藏，返回 / 下滑收起时从面板顶栏飞回原位。
  */
 @Composable
@@ -127,11 +127,10 @@ fun ChatProfileHeader(
             )
         }
         val nameSharedModifier = with(sharedTransitionScope) {
-            Modifier.sharedBounds(
+            Modifier.sharedElement(
                 sharedContentState = rememberSharedContentState(key = motion to ChatPanelKeys.Name),
                 animatedVisibilityScope = this@AnimatedVisibility,
                 boundsTransform = ChatPanelBoundsTransform,
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
                 zIndexInOverlay = 2f,
             )
         }
@@ -158,6 +157,7 @@ fun ChatProfileHeader(
             }
             Spacer(modifier = Modifier.height(6.dp))
             ChatNicknamePill(
+                motion = motion,
                 name = title,
                 modifier = nameSharedModifier,
                 fontSize = 15.5.sp,
@@ -237,11 +237,10 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
         )
     }
     val nameSharedModifier = with(sharedTransitionScope) {
-        Modifier.sharedBounds(
+        Modifier.sharedElement(
             sharedContentState = rememberSharedContentState(key = motion to ChatPanelKeys.Name),
             animatedVisibilityScope = this@ChatPanelOverlay,
             boundsTransform = ChatPanelBoundsTransform,
-            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
             zIndexInOverlay = 2f,
         )
     }
@@ -427,6 +426,7 @@ private fun ChatPanelHeader(
                     avatar(Modifier.fillMaxSize())
                 }
                 ChatNicknamePill(
+                    motion = motion,
                     name = title,
                     modifier = nameModifier.widthIn(max = 260.dp),
                     fontSize = lerp(22.sp, 18.sp, t),
@@ -480,6 +480,7 @@ private fun ChatPanelHeader(
 /** 液态玻璃昵称胶囊：采样页面内容 backdrop，不可用时回退为不透明胶囊。 */
 @Composable
 private fun ChatNicknamePill(
+    motion: ChatPanelMotion,
     name: String,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 15.5.sp,
@@ -517,7 +518,25 @@ private fun ChatNicknamePill(
             color = scheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = maxWidth),
+            // sharedElement 只绘制一份文字。预布局保留两端的自然尺寸，实际布局
+            // 根据面板进度缩放，避免开始返回时瞬间切到聊天页的小字号。
+            modifier = Modifier.layout { measurable, constraints ->
+                val animating = !isLookingAhead && motion.transition.currentState != motion.transition.targetState
+                val scale = if (animating) {
+                    val expandedSize = lerp(22.sp, 18.sp, motion.collapse)
+                    lerp(15.5.sp, expandedSize, motion.amount).toPx() / fontSize.toPx()
+                } else 1f
+                val limit = if (animating) lerp(200.dp, 220.dp, motion.amount) else maxWidth
+                val width = minOf(limit.roundToPx(), constraints.maxWidth)
+                val text = measurable.measure(Constraints(maxWidth = (width / scale).roundToInt()))
+                layout((text.width * scale).roundToInt(), (text.height * scale).roundToInt()) {
+                    text.placeWithLayer(0, 0) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }
+            },
         )
     }
 }

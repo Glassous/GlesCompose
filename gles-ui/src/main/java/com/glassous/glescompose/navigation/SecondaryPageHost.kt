@@ -285,7 +285,7 @@ fun SecondaryPageHost(
             override fun onResetPredictive() = resetPredictive()
 
             override fun onBeforeOpen(newOrigin: SecondarySharedOrigin?) {
-                // 若上一页面的返回弹簧仍在收尾且本次打开的是不同来源，立刻将旧返回来源脱离叠加层，
+                // 若上一页面的返回动画仍在收尾且本次打开的是不同来源，立刻将旧返回来源脱离叠加层，
                 // 避免旧卡片标题在新页面不透明表面上方短暂残留。
                 val previousReturning = returningOrigin
                 returningOrigin = null
@@ -324,6 +324,9 @@ fun SecondaryPageHost(
         ),
         label = "mainBackdropDepth"
     )
+    // 松手后两条进度同时衰减。相乘会让已露出的主页先缩回去再展开。
+    fun backdropDepth() = (baseBackdropDepthState.value - predictiveProgress.value * 0.72f)
+        .coerceIn(0f, 1f)
 
     val activeOriginsState = remember(state) {
         derivedStateOf { state.stack.mapNotNull { it.origin }.toSet() }
@@ -373,16 +376,14 @@ fun SecondaryPageHost(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val depth = (baseBackdropDepthState.value * (1f - predictiveProgress.value * 0.72f))
-                                .coerceIn(0f, 1f)
+                            val depth = backdropDepth()
                             val scale = 1f - 0.04f * depth
                             scaleX = scale
                             scaleY = scale
                         }
                         .drawWithContent {
                             drawContent()
-                            val depth = (baseBackdropDepthState.value * (1f - predictiveProgress.value * 0.72f))
-                                .coerceIn(0f, 1f)
+                            val depth = backdropDepth()
                             if (depth > 0.005f) {
                                 drawRect(Color.Black.copy(alpha = 0.18f * depth))
                             }
@@ -411,11 +412,11 @@ fun SecondaryPageHost(
                         // 松手确认：触发共享元素反向收折并平滑衰减拖拽变换
                         closeSecondary(fromPredictive = true)
                     } catch (_: CancellationException) {
-                        // 划回取消：弹性恢复全屏，并在回弹结束后释放手势归属
+                        // 划回取消时进度不能越过零，否则页面会短暂放大到全屏以外。
                         val cancelledOwner = predictiveOwner
                         coroutineScope.launch {
-                            val resetProgress = launch { predictiveProgress.animateTo(0f, GlesMotion.springGentle) }
-                            val resetTouch = launch { predictiveTouchY.animateTo(0f, GlesMotion.springGentle) }
+                            val resetProgress = launch { predictiveProgress.animateTo(0f, GlesMotion.cancelBackSpec) }
+                            val resetTouch = launch { predictiveTouchY.animateTo(0f, GlesMotion.cancelBackSpec) }
                             resetProgress.join()
                             resetTouch.join()
                             if (predictiveOwner == cancelledOwner) {

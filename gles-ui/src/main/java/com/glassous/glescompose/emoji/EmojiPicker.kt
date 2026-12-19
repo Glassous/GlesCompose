@@ -19,7 +19,7 @@ import androidx.emoji2.emojipicker.EmojiPickerView
 import java.util.WeakHashMap
 import kotlin.math.hypot
 
-/** 已挂载分类栏点击兜底监听的 RecyclerView 集合，避免重复添加 OnItemTouchListener。 */
+/** 每个异步创建的分类栏只安装一次手势监听。 */
 private val configuredHeaders = WeakHashMap<RecyclerView, Boolean>()
 
 /** A transparent Unicode emoji picker for a height-bounded Compose container. */
@@ -35,13 +35,13 @@ fun EmojiPicker(
     fun EmojiPickerView.updateBody() {
         val lists = descendants.filterIsInstance<RecyclerView>().toList()
         val body = lists.firstOrNull { it.layoutManager?.canScrollVertically() == true }
-        val header = lists.firstOrNull { it.layoutManager?.canScrollVertically() == false }
+        val header = lists.firstOrNull { it.layoutManager?.canScrollHorizontally() == true }
         body?.apply {
             isNestedScrollingEnabled = true
             clipToPadding = false
             if (paddingBottom != bottom) setPadding(paddingLeft, paddingTop, paddingRight, bottom)
         }
-        if (header != null) configureHeader(header)
+        if (header != null && body != null) configureHeader(header, body)
     }
     AndroidView(
         modifier = modifier,
@@ -50,7 +50,8 @@ fun EmojiPicker(
                 isNestedScrollingEnabled = true
                 addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateBody() }
                 setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
-                    override fun onChildViewAdded(parent: View?, child: View?) { updateBody() }
+                    // inflate 返回之后 EmojiPickerView 才会设置两个 LayoutManager。
+                    override fun onChildViewAdded(parent: View?, child: View?) { post { updateBody() } }
                     override fun onChildViewRemoved(parent: View?, child: View?) {}
                 })
                 setBackgroundColor(Color.TRANSPARENT)
@@ -62,64 +63,67 @@ fun EmojiPicker(
     )
 }
 
-/**
- * 修复 EmojiPickerView 分类栏在 Compose 容器中的两个问题：
- * 1. 分类栏 RecyclerView 宽度为 wrap_content，首次测量时 LayoutManager.checkLayoutParams
- *    会按宽度 0 计算子项宽度，导致分类项退化为内容宽度、点击区域异常；
- * 2. 分类项点击依赖子 View 自身的 OnClickListener，在嵌套滑动手势环境中容易被吞掉。
- *
- * 这里统一把分类栏撑满宽度、修正子项等宽，并挂载点击兜底：抬手且未拖动时主动
- * 触发对应分类项的 performClick()，确保分类切换稳定生效。
- */
-private fun EmojiPickerView.configureHeader(header: RecyclerView) {
+private fun configureHeader(header: RecyclerView, body: RecyclerView) {
     header.isNestedScrollingEnabled = false
     val lp = header.layoutParams
-    if (lp != null && lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+    if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
         lp.width = ViewGroup.LayoutParams.MATCH_PARENT
         header.layoutParams = lp
     }
-    applyHeaderItemWidths(header)
+    if (configuredHeaders.put(header, true) != null) return
+    header.itemAnimator = null
+    header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyHeaderItemWidths(header) }
     header.post { applyHeaderItemWidths(header) }
-    if (configuredHeaders.put(header, true) == null) {
-        val touchSlop = ViewConfiguration.get(header.context).scaledTouchSlop.toFloat()
-        header.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
-            private var downX = 0f
-            private var downY = 0f
-            private var tracking = false
-            private var moved = false
 
-            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downX = e.x
-                        downY = e.y
-                        tracking = true
-                        moved = false
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (tracking && !moved && hypot((e.x - downX).toDouble(), (e.y - downY).toDouble()) > touchSlop) {
-                            moved = true
-                        }
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        if (tracking && !moved) {
-                            val index = resolveHeaderIndex(rv, e.x)
-                            if (index >= 0) {
-                                // 延迟到当前触摸分发结束后再触发，避免在 dispatch 期间触发 notifyItemChanged。
-                                rv.post {
-                                    val item = rv.findViewHolderForAdapterPosition(index)?.itemView
-                                    if (item != null) item.performClick()
-                                }
-                            }
-                        }
-                        tracking = false
-                    }
-                    MotionEvent.ACTION_CANCEL -> tracking = false
-                }
-                return false
+    // 从 DOWN 开始接管分类栏这一条手势，避免子 View 和兜底监听各触发一次点击。
+    // 网格仍由 EmojiPickerView 处理，保留长按、最近使用和嵌套滚动。
+    val slop = ViewConfiguration.get(header.context).scaledTouchSlop
+    header.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+        private var downX = 0f
+        private var downY = 0f
+        private var pressed: View? = null
+
+        override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+            if (e.actionMasked != MotionEvent.ACTION_DOWN) return false
+            val item = rv.findChildViewUnder(e.x, e.y) ?: return false
+            downX = e.x
+            downY = e.y
+            rv.requestDisallowInterceptTouchEvent(true)
+            pressed = item
+            item.isPressed = true
+            return true
+        }
+
+        override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
+            val item = pressed ?: return
+            val moved = hypot(e.x - downX, e.y - downY) > slop
+            if (!moved && (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE)) return
+            pressed = null
+            item.isPressed = false
+            rv.requestDisallowInterceptTouchEvent(false)
+            if (moved || e.actionMasked != MotionEvent.ACTION_UP || rv.findChildViewUnder(e.x, e.y) !== item) return
+
+            body.stopScroll()
+            // 原生点击会计算最新分类起点（最近使用的行数会变），并设置待布局的滚动位置。
+            item.performClick()
+            body.post {
+                // AndroidView 尺寸固定时，外层的重新测量可能不会再次放置内部列表。
+                // 只补做仍未处理的布局，让目标位置和分类下划线在同一帧生效。
+                body.applyPendingLayout()
+                rv.applyPendingLayout()
             }
-        })
-    }
+        }
+    })
+}
+
+private fun RecyclerView.applyPendingLayout() {
+    if (!isAttachedToWindow || !isLayoutRequested || isComputingLayout || width == 0 || height == 0) return
+    measure(
+        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+    )
+    layout(left, top, right, bottom)
+    invalidate()
 }
 
 private fun applyHeaderItemWidths(header: RecyclerView) {
@@ -136,18 +140,4 @@ private fun applyHeaderItemWidths(header: RecyclerView) {
         }
     }
     if (changed) header.requestLayout()
-}
-
-private fun resolveHeaderIndex(header: RecyclerView, x: Float): Int {
-    val child = header.findChildViewUnder(x, header.height / 2f)
-    if (child != null) {
-        val position = header.getChildAdapterPosition(child)
-        if (position != RecyclerView.NO_POSITION) return position
-    }
-    val count = header.adapter?.itemCount ?: return -1
-    if (count <= 0) return -1
-    val usable = header.width - header.paddingLeft - header.paddingRight
-    if (usable <= 0) return -1
-    val local = (x - header.paddingLeft).coerceIn(0f, usable.toFloat())
-    return ((local / (usable.toFloat() / count)).toInt()).coerceIn(0, count - 1)
 }
