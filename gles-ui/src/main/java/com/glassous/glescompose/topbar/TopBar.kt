@@ -54,6 +54,7 @@ import com.glassous.glescompose.navigation.LocalSharedTransitionScope
 import com.glassous.glescompose.navigation.LocalSuppressedReturnOriginState
 import com.glassous.glescompose.navigation.SecondaryOverlayZStep
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /**
@@ -127,8 +128,21 @@ fun PageBackdropBox(
     modifier: Modifier = Modifier,
     topBar: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
+) = PageBackdropBox(
+    contentBackdrop = rememberLayerBackdrop(),
+    modifier = modifier,
+    topBar = topBar,
+    content = content,
+)
+
+/** Lets another overlay sample the same page content as the top bar. */
+@Composable
+fun PageBackdropBox(
+    contentBackdrop: LayerBackdrop,
+    modifier: Modifier = Modifier,
+    topBar: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    val contentBackdrop = rememberLayerBackdrop()
     Box(modifier = modifier) {
         Box(
             modifier = Modifier

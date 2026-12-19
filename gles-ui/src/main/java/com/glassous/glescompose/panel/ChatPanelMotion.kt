@@ -209,7 +209,12 @@ class ChatPanelMotion internal constructor(
 
 /** 记住一个 [ChatPanelMotion]：负责打开 / 关闭转场、头部折叠、下拉返回与预测性返回。 */
 @Composable
-fun rememberChatPanelMotion(open: Boolean, onDismiss: () -> Unit): ChatPanelMotion {
+fun rememberChatPanelMotion(open: Boolean, onDismiss: () -> Unit): ChatPanelMotion =
+    rememberChatPanelMotion(open, handleBack = true, onDismiss = onDismiss)
+
+/** Set [handleBack] to false when a child destination covers the open panel. */
+@Composable
+fun rememberChatPanelMotion(open: Boolean, handleBack: Boolean, onDismiss: () -> Unit): ChatPanelMotion {
     val visibility = remember { SeekableTransitionState(open) }
     val transition = rememberTransition(visibility, label = "chatPanel")
     val collapse = rememberSaveable { mutableFloatStateOf(0f) }
@@ -234,7 +239,7 @@ fun rememberChatPanelMotion(open: Boolean, onDismiss: () -> Unit): ChatPanelMoti
         }
     }
 
-    PredictiveBackHandler(enabled = open) { events ->
+    PredictiveBackHandler(enabled = open && handleBack) { events ->
         motion.stopScroll()
         val page = motion.pinned
         var startY: Float? = null
@@ -277,7 +282,6 @@ fun rememberChatPanelMotion(open: Boolean, onDismiss: () -> Unit): ChatPanelMoti
  */
 @Composable
 fun Modifier.chatPanelBackdrop(motion: ChatPanelMotion): Modifier {
-    if (!motion.active) return this
     val scheme = MaterialTheme.colorScheme
     val canvas = scheme.background
     val sidebar = scheme.surfaceContainerLow

@@ -1277,6 +1277,7 @@ private fun ChatPanelPage(
     val scheme = MaterialTheme.colorScheme
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     val motion = rememberChatPanelMotion(open = panelOpen, onDismiss = { panelOpen = false })
+    val chatBackdrop = rememberLayerBackdrop()
 
     val avatar: @Composable (Modifier) -> Unit = { modifier ->
         Image(
@@ -1295,6 +1296,7 @@ private fun ChatPanelPage(
                 .chatPanelBackdrop(motion),
         ) {
             PageBackdropBox(
+                contentBackdrop = chatBackdrop,
                 modifier = Modifier.fillMaxSize(),
                 topBar = {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -1377,6 +1379,7 @@ private fun ChatPanelPage(
                 title = "GlesCompose",
                 avatar = avatar,
                 onDismiss = { panelOpen = false },
+                backgroundBackdrop = chatBackdrop,
             ) {
                 NeutralDemoList(bottomPadding = bottomInset)
             }

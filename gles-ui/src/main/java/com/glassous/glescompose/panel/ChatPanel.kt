@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -68,7 +69,9 @@ import com.glassous.glescompose.layout.LocalTopContentInset
 import com.glassous.glescompose.navigation.LocalSecondaryHostDepth
 import com.glassous.glescompose.navigation.SecondaryPageSurface
 import com.glassous.glescompose.topbar.GlassTopBarIconButton
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.roundToInt
 
@@ -117,7 +120,7 @@ fun ChatProfileHeader(
     ) {
         val avatarSharedModifier = with(sharedTransitionScope) {
             Modifier.sharedElement(
-                sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Avatar),
+                sharedContentState = rememberSharedContentState(key = motion to ChatPanelKeys.Avatar),
                 animatedVisibilityScope = this@AnimatedVisibility,
                 boundsTransform = ChatPanelBoundsTransform,
                 zIndexInOverlay = 2f,
@@ -125,7 +128,7 @@ fun ChatProfileHeader(
         }
         val nameSharedModifier = with(sharedTransitionScope) {
             Modifier.sharedBounds(
-                sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Name),
+                sharedContentState = rememberSharedContentState(key = motion to ChatPanelKeys.Name),
                 animatedVisibilityScope = this@AnimatedVisibility,
                 boundsTransform = ChatPanelBoundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
@@ -183,6 +186,7 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     onEditAvatar: (() -> Unit)? = null,
     onEditName: (() -> Unit)? = null,
     edgeFeatherEnabled: Boolean = true,
+    backgroundBackdrop: Backdrop? = null,
     content: @Composable () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -195,10 +199,11 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     val topBarHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
     // 面板内容层单独录制，供顶栏昵称胶囊与液态玻璃返回键采样；头部位于录制层外，避免自采样循环。
     val panelBackdrop = rememberLayerBackdrop()
+    val headerBackdrop = if (backgroundBackdrop == null) panelBackdrop else rememberCombinedBackdrop(backgroundBackdrop, panelBackdrop)
 
     val avatarSharedModifier = with(sharedTransitionScope) {
         Modifier.sharedElement(
-            sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Avatar),
+            sharedContentState = rememberSharedContentState(key = motion to ChatPanelKeys.Avatar),
             animatedVisibilityScope = this@ChatPanelOverlay,
             boundsTransform = ChatPanelBoundsTransform,
             zIndexInOverlay = 2f,
@@ -206,7 +211,7 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     }
     val nameSharedModifier = with(sharedTransitionScope) {
         Modifier.sharedBounds(
-            sharedContentState = rememberSharedContentState(key = ChatPanelKeys.Name),
+            sharedContentState = rememberSharedContentState(key = motion to ChatPanelKeys.Name),
             animatedVisibilityScope = this@ChatPanelOverlay,
             boundsTransform = ChatPanelBoundsTransform,
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
@@ -231,11 +236,12 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     val bodyDrag = rememberDraggableState { delta -> motion.drag(delta) }
     val headerDrag = rememberDraggableState { delta -> motion.drag(delta, fromBody = false) }
 
-    CompositionLocalProvider(LocalPageContentBackdrop provides panelBackdrop) {
-        // 与次级页使用同一个窗口变换。贴顶前窗口透明，只有下半部分滑出。
+    CompositionLocalProvider(LocalPageContentBackdrop provides headerBackdrop) {
+        // 背景由面板自己连续绘制，贴顶时不切换到另一层不透明底色。
         SecondaryPageSurface(
             hostLevel = LocalSecondaryHostDepth.current,
             floating = !pinned,
+            backgroundColor = Color.Transparent,
             predictiveProgress = { motion.back.value.coerceIn(0f, 1f) * motion.amount },
             predictiveSwipeEdge = motion.edge,
             predictiveTouchYOffsetPx = { motion.touchY * motion.amount },
@@ -256,8 +262,8 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .drawBehind { drawRect(canvas, alpha = motion.collapse * motion.amount) }
-                        .layerBackdrop(panelBackdrop),
+                        .layerBackdrop(panelBackdrop)
+                        .drawBehind { drawRect(canvas, alpha = motion.collapse * if (pinned) 1f else motion.amount) },
                 ) {
                     Column(
                         Modifier
@@ -462,14 +468,13 @@ private fun ChatNicknamePill(
     val backdrop = LocalPageContentBackdrop.current
     Box(
         modifier = modifier
-            .clip(CircleShape)
             .glassSurface(
                 backdrop = backdrop,
                 shape = { CircleShape },
-                tintColor = surface.copy(alpha = 0.80f),
-                blurRadius = 10.dp,
-                refractionHeight = 8.dp,
-                refractionAmount = 16.dp,
+                tintColor = surface.copy(alpha = if (isDark) 0.38f else 0.48f),
+                blurRadius = 8.dp,
+                refractionHeight = 10.dp,
+                refractionAmount = 24.dp,
                 depthEffect = true,
                 chromaticAberration = true,
             )

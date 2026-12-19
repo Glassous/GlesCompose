@@ -44,5 +44,6 @@ dependencies {
     api(libs.kyant.backdrop)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.emoji.picker)
     testImplementation(libs.junit)
 }
