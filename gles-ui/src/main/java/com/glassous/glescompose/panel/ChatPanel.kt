@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -160,7 +161,6 @@ fun ChatProfileHeader(
                 motion = motion,
                 name = title,
                 modifier = nameSharedModifier,
-                fontSize = 15.5.sp,
             )
         }
     }
@@ -429,10 +429,10 @@ private fun ChatPanelHeader(
                     motion = motion,
                     name = title,
                     modifier = nameModifier.widthIn(max = 260.dp),
-                    fontSize = lerp(22.sp, 18.sp, t),
+                    fontSize = lerp(ExpandedNameSize, PinnedNameSize, t),
                     horizontalPadding = lerp(14.dp, 10.dp, t),
                     verticalPadding = lerp(5.dp, 2.dp, t),
-                    maxWidth = 220.dp,
+                    maxWidth = ExpandedNameWidth,
                     onClick = onEditName,
                 )
             },
@@ -477,16 +477,22 @@ private fun ChatPanelHeader(
     }
 }
 
+private val CompactNameSize = 15.5.sp
+private val ExpandedNameSize = 22.sp
+private val PinnedNameSize = 18.sp
+private val CompactNameWidth = 200.dp
+private val ExpandedNameWidth = 220.dp
+
 /** 液态玻璃昵称胶囊：采样页面内容 backdrop，不可用时回退为不透明胶囊。 */
 @Composable
 private fun ChatNicknamePill(
     motion: ChatPanelMotion,
     name: String,
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 15.5.sp,
+    fontSize: TextUnit = CompactNameSize,
     horizontalPadding: Dp = 14.dp,
     verticalPadding: Dp = 4.dp,
-    maxWidth: Dp = 200.dp,
+    maxWidth: Dp = CompactNameWidth,
     onClick: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -513,25 +519,30 @@ private fun ChatNicknamePill(
     ) {
         Text(
             text = name,
-            fontSize = fontSize,
+            fontSize = ExpandedNameSize,
             fontWeight = FontWeight.SemiBold,
             color = scheme.onSurface,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            // sharedElement 只绘制一份文字。预布局保留两端的自然尺寸，实际布局
-            // 根据面板进度缩放，避免开始返回时瞬间切到聊天页的小字号。
+            // 两端和折叠途中都用同一字号、同一行宽排版。共享边界的像素取整只影响
+            // 绘制比例，不能用它反推 Text 的测量宽度，否则少一个像素就会截断群人数。
             modifier = Modifier.layout { measurable, constraints ->
+                val baseSize = ExpandedNameSize.toPx()
+                val lineWidth = CompactNameWidth.toPx() * baseSize / CompactNameSize.toPx()
+                val text = measurable.measure(Constraints(maxWidth = lineWidth.roundToInt()))
                 val animating = !isLookingAhead && motion.transition.currentState != motion.transition.targetState
-                val scale = if (animating) {
-                    val expandedSize = lerp(22.sp, 18.sp, motion.collapse)
-                    lerp(15.5.sp, expandedSize, motion.amount).toPx() / fontSize.toPx()
-                } else 1f
-                val limit = if (animating) lerp(200.dp, 220.dp, motion.amount) else maxWidth
-                val width = minOf(limit.roundToPx(), constraints.maxWidth)
-                val text = measurable.measure(Constraints(maxWidth = (width / scale).roundToInt()))
-                layout((text.width * scale).roundToInt(), (text.height * scale).roundToInt()) {
-                    text.placeWithLayer(0, 0) {
-                        transformOrigin = TransformOrigin(0f, 0f)
+                val size = if (animating) {
+                    val panelSize = lerp(ExpandedNameSize, PinnedNameSize, motion.collapse)
+                    lerp(CompactNameSize, panelSize, motion.amount)
+                } else fontSize
+                val limit = if (animating) lerp(CompactNameWidth, ExpandedNameWidth, motion.amount) else maxWidth
+                val available = minOf(limit.toPx(), constraints.maxWidth.toFloat())
+                val scale = minOf(size.toPx() / baseSize, available / text.width.coerceAtLeast(1))
+                val height = constraints.constrainHeight(maxOf(24.sp.roundToPx(), (text.height * scale).roundToInt()))
+                layout((text.width * scale).roundToInt(), height) {
+                    text.placeWithLayer(0, (height - text.height) / 2) {
+                        transformOrigin = TransformOrigin(0f, 0.5f)
                         scaleX = scale
                         scaleY = scale
                     }

@@ -75,6 +75,16 @@ private fun configureHeader(header: RecyclerView, body: RecyclerView) {
     header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyHeaderItemWidths(header) }
     header.post { applyHeaderItemWidths(header) }
 
+    // EmojiPickerView 在滚动跨分类时先通知新旧两个图标，再更新选中索引。
+    // 合并这两次通知，等索引更新后再布局，避免固定尺寸的 AndroidView 漏刷下划线。
+    val refreshSelection = Runnable { header.applyPendingLayout() }
+    header.adapter?.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+        override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+            header.removeCallbacks(refreshSelection)
+            header.postOnAnimation(refreshSelection)
+        }
+    })
+
     // 从 DOWN 开始接管分类栏这一条手势，避免子 View 和兜底监听各触发一次点击。
     // 网格仍由 EmojiPickerView 处理，保留长按、最近使用和嵌套滚动。
     val slop = ViewConfiguration.get(header.context).scaledTouchSlop
@@ -117,7 +127,9 @@ private fun configureHeader(header: RecyclerView, body: RecyclerView) {
 }
 
 private fun RecyclerView.applyPendingLayout() {
-    if (!isAttachedToWindow || !isLayoutRequested || isComputingLayout || width == 0 || height == 0) return
+    if (!isAttachedToWindow || isComputingLayout || width == 0 || height == 0) return
+    if (!isLayoutRequested && hasPendingAdapterUpdates()) requestLayout()
+    if (!isLayoutRequested) return
     measure(
         View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
