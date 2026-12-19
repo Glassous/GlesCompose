@@ -98,6 +98,7 @@ fun GlassTopBarIconButton(
     val tintColor = defaultTonalCardColor().copy(alpha = if (isDark) 0.48f else 0.54f)
 
     IconButton(
+        shapes = IconButtonDefaults.shapes(),
         onClick = onClick,
         modifier = modifier
             .size(size)

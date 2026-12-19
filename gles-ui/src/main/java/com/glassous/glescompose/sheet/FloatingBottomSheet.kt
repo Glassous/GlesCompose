@@ -111,6 +111,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -1060,93 +1061,52 @@ private fun FloatingBottomSheetOverlay(
             // 当禁止返回关闭时屏蔽 Back 键
             BackHandler(enabled = !properties.dismissOnBackPress) {}
 
-            // 嵌套滚动桥接：内层列表滚到顶后无缝接管面板收缩/下拖
+            var nestedPull by remember { mutableStateOf(false) }
+            // 子列表先滚动。只接管到顶后未消费的下拉，不把列表上滑或惯性当作展开。
             val nestedScrollConnection = remember(density, hasPartialDetent, expandSpanPx) {
                 object : NestedScrollConnection {
-                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        if (isDismissing) return Offset.Zero
-                        val deltaY = available.y
-                        if (deltaY < 0f && (dismissOffsetAnimatable.value > 0f || (hasPartialDetent && expandAnimatable.value < 1f))) {
-                            var remaining = -deltaY
-                            var consumed = 0f
-                            var newDismissOffset = dismissOffsetAnimatable.value
-                            var newExpand = expandAnimatable.value
-                            if (newDismissOffset > 0f) {
-                                val take = minOf(remaining, newDismissOffset)
-                                newDismissOffset = (newDismissOffset - take).coerceAtLeast(0f)
-                                coroutineScope.launch {
-                                    dismissOffsetAnimatable.snapTo(newDismissOffset)
-                                }
-                                remaining -= take
-                                consumed += take
-                            }
-                            if (remaining > 0f && hasPartialDetent && newExpand < 1f) {
-                                val maxExpandPx = (1f - newExpand) * expandSpanPx
-                                val take = minOf(remaining, maxExpandPx)
-                                newExpand = (newExpand + take / expandSpanPx).coerceIn(0f, 1f)
-                                coroutineScope.launch {
-                                    expandAnimatable.snapTo(newExpand)
-                                }
-                                consumed += take
-                            }
-                            if (newDismissOffset <= 0f && (!hasPartialDetent || newExpand >= 1f)) {
-                                isDraggingSheet = false
-                            }
-                            return Offset(0f, -consumed)
-                        }
-                        return Offset.Zero
-                    }
-
                     override fun onPostScroll(
                         consumed: Offset,
                         available: Offset,
-                        source: NestedScrollSource
+                        source: NestedScrollSource,
                     ): Offset {
-                        if (isDismissing || source != NestedScrollSource.UserInput) return Offset.Zero
-                        val deltaY = available.y
-                        return if (deltaY > 0f) {
-                            isDraggingSheet = true
-                            coroutineScope.launch { applyVerticalDragDelta(deltaY) }
-                            Offset(0f, deltaY)
-                        } else {
-                            Offset.Zero
+                        if (isDismissing || source != NestedScrollSource.UserInput || available.y <= 0f) {
+                            return Offset.Zero
                         }
+                        settleJob?.cancel()
+                        nestedPull = true
+                        isDraggingSheet = true
+                        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            applyVerticalDragDelta(available.y)
+                        }
+                        return Offset(0f, available.y)
+                    }
+
+                    // 同一次手势反向时，先还原下拉偏移，再将剩余距离交回列表。
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (!nestedPull || isDismissing || source != NestedScrollSource.UserInput ||
+                            available.y >= 0f
+                        ) return Offset.Zero
+                        val initial = if (sheetState.currentValue == FloatingSheetValue.Expanded && hasPartialDetent) 1f else 0f
+                        val restore = dismissOffsetAnimatable.value +
+                            (initial - expandAnimatable.value).coerceAtLeast(0f) * expandSpanPx
+                        val take = minOf(-available.y, restore)
+                        if (take > 0f) coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            applyVerticalDragDelta(-take)
+                        }
+                        if (take >= restore) {
+                            nestedPull = false
+                            isDraggingSheet = false
+                        }
+                        return Offset(0f, -take)
                     }
 
                     override suspend fun onPreFling(available: Velocity): Velocity {
-                        if (isDismissing) return Velocity.Zero
-                        val midExpand = hasPartialDetent && expandAnimatable.value in 0.001f..0.999f
-                        if (dismissOffsetAnimatable.value > 0.5f || midExpand) {
-                            isDraggingSheet = false
-                            settleAfterDrag(available.y)
-                            return available
-                        }
-                        return Velocity.Zero
-                    }
-
-                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                        if (isDismissing) return Velocity.Zero
-                        val wasDraggingSheet = isDraggingSheet
+                        if (!nestedPull || isDismissing) return Velocity.Zero
+                        nestedPull = false
                         isDraggingSheet = false
-                        if (shouldSettleFloatingSheetDrag(
-                                curDismissOffset = dismissOffsetAnimatable.value,
-                                curExpand = expandAnimatable.value,
-                                velocityY = available.y,
-                                hasPartialDetent = hasPartialDetent,
-                                expandFlingThreshold = expandFlingThreshold,
-                                canExpandFromFling = wasDraggingSheet
-                            )
-                        ) {
-                            settleAfterDrag(available.y)
-                            return available
-                        }
-                        if (dismissOffsetAnimatable.value > 0f) {
-                            dismissOffsetAnimatable.snapTo(0f)
-                        }
-                        if (overdragAnimatable.value > 0f) {
-                            overdragAnimatable.animateTo(0f, overdragRecoverySpec)
-                        }
-                        return Velocity.Zero
+                        settleAfterDrag(available.y)
+                        return Velocity(0f, available.y)
                     }
                 }
             }
@@ -1155,6 +1115,38 @@ private fun FloatingBottomSheetOverlay(
                 if (isDismissing) return@rememberDraggableState
                 coroutineScope.launch { applyVerticalDragDelta(delta) }
             }
+
+            val handleDrag = Modifier.draggable(
+                state = draggableState,
+                orientation = Orientation.Vertical,
+                onDragStarted = {
+                    settleJob?.cancel()
+                    isDraggingSheet = true
+                },
+                onDragStopped = { velocity ->
+                    isDraggingSheet = false
+                    settleJob?.cancel()
+                    settleJob = coroutineScope.launch {
+                        if (overdragAnimatable.value > 0f) {
+                            launch {
+                                overdragAnimatable.animateTo(0f, overdragRecoverySpec)
+                            }
+                        }
+                        if (shouldSettleFloatingSheetDrag(
+                                curDismissOffset = dismissOffsetAnimatable.value,
+                                curExpand = expandAnimatable.value,
+                                velocityY = velocity,
+                                hasPartialDetent = hasPartialDetent,
+                                expandFlingThreshold = expandFlingThreshold
+                            )
+                        ) {
+                            settleAfterDrag(velocity)
+                        } else if (dismissOffsetAnimatable.value > 0f) {
+                            dismissOffsetAnimatable.snapTo(0f)
+                        }
+                    }
+                }
+            )
 
             // 遮罩随拖拽与预测性返回进度联动衰减
             val dragFadeFactor = if (hiddenOffsetPx > 1f) {
@@ -1225,37 +1217,26 @@ private fun FloatingBottomSheetOverlay(
                             this.shape = resolvedShape
                             clip = true
                         }
-                        .draggable(
-                            state = draggableState,
-                            orientation = Orientation.Vertical,
-                            onDragStarted = {
-                                settleJob?.cancel()
-                                isDraggingSheet = true
-                            },
-                            onDragStopped = { velocity ->
-                                isDraggingSheet = false
-                                settleJob?.cancel()
-                                settleJob = coroutineScope.launch {
-                                    if (overdragAnimatable.value > 0f) {
-                                        launch {
-                                            overdragAnimatable.animateTo(0f, overdragRecoverySpec)
+                        .then(if (dragHandle == null) handleDrag else Modifier)
+                        // AndroidView can end a slow drag without dispatching a nested fling.
+                        .pointerInput(nestedScrollConnection) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                                } while (event.changes.any { it.pressed })
+                                if (nestedPull) {
+                                    coroutineScope.launch {
+                                        androidx.compose.runtime.withFrameNanos { }
+                                        if (nestedPull && !isDismissing) {
+                                            nestedPull = false
+                                            isDraggingSheet = false
+                                            settleAfterDrag(0f)
                                         }
-                                    }
-                                    if (shouldSettleFloatingSheetDrag(
-                                            curDismissOffset = dismissOffsetAnimatable.value,
-                                            curExpand = expandAnimatable.value,
-                                            velocityY = velocity,
-                                            hasPartialDetent = hasPartialDetent,
-                                            expandFlingThreshold = expandFlingThreshold
-                                        )
-                                    ) {
-                                        settleAfterDrag(velocity)
-                                    } else if (dismissOffsetAnimatable.value > 0f) {
-                                        dismissOffsetAnimatable.snapTo(0f)
                                     }
                                 }
                             }
-                        )
+                        }
                         .nestedScroll(nestedScrollConnection)
                 ) {
                     val rootBackdrop = LocalRootBackdrop.current
@@ -1316,6 +1297,7 @@ private fun FloatingBottomSheetOverlay(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .align(Alignment.TopCenter)
+                                                .then(handleDrag)
                                         ) {
                                             dragHandle()
                                         }

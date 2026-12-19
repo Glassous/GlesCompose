@@ -25,30 +25,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.CompositingStrategy
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.glassous.glescompose.glass.isDarkSurface
 import com.glassous.glescompose.motion.GlesMotion
-import kotlin.math.ceil
-import kotlin.math.log2
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -284,147 +273,22 @@ fun rememberChatPanelMotion(open: Boolean, handleBack: Boolean, onDismiss: () ->
 fun Modifier.chatPanelBackdrop(motion: ChatPanelMotion): Modifier {
     val scheme = MaterialTheme.colorScheme
     val canvas = scheme.background
-    val sidebar = scheme.surfaceContainerLow
-    val dark = isDarkSurface()
-    val accelerated = LocalView.current.isHardwareAccelerated
-    val backdrop = remember(motion, canvas, sidebar, dark, accelerated) {
+    val accelerated = LocalView.current.isHardwareAccelerated && android.os.Build.VERSION.SDK_INT >= 31
+    val radius = with(LocalDensity.current) { 14.dp.toPx() }
+    // Keep the live chat on one layer throughout the transition. Switching among
+    // downsampled recordings changes the pixel grid and can reuse stale backdrop frames.
+    return then(remember(motion, canvas, accelerated, radius) {
         fun depth() = motion.collapse * motion.amount * (1f - motion.back.value.coerceIn(0f, 1f) * 0.72f)
         fun blur() = motion.amount * (1f - motion.collapse)
-        val filter = if (accelerated) {
-            Modifier.progressiveChatPanelBlur(
-                canvas = canvas,
-                sidebar = sidebar,
-                isDark = dark,
-                blurRadius = 14.dp,
-                shadeStrength = 0.55f,
-            ) { blur() }
-        } else {
-            Modifier.graphicsLayer { alpha = 1f - blur() }
-        }
         Modifier.graphicsLayer {
             scaleX = 1f - 0.04f * depth()
             scaleY = scaleX
+            val px = radius * blur()
+            renderEffect = if (accelerated && px >= 0.5f) BlurEffect(px, px, TileMode.Clamp) else null
         }.drawWithContent {
             drawContent()
+            drawRect(canvas, alpha = blur() * if (accelerated) 0.34f else 0.8f)
             drawRect(Color.Black, alpha = 0.18f * depth())
-        }.then(filter).graphicsLayer()
-    }
-    return then(backdrop)
-}
-
-private const val BlurSteps = 5
-
-private fun smoothStep(start: Float, end: Float, value: Float): Float {
-    val t = ((value - start) / (end - start)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
-/**
- * 每层将上一层缩小一半，再以固定半径滤波。拖动只改变相邻层的混合权重，
- * 不改变采样网格。所有层都引用同一份页面绘制内容，不截屏，也不复制组件。
- */
-private fun Modifier.progressiveChatPanelBlur(
-    canvas: Color,
-    sidebar: Color,
-    isDark: Boolean,
-    blurRadius: Dp = 26.dp,
-    shadeStrength: Float = 1f,
-    progress: () -> Float,
-) = drawWithCache {
-    val fullSize = IntSize(size.width.toInt(), size.height.toInt())
-    val sizes = List(BlurSteps + 1) { level ->
-        val divisor = 1 shl level
-        IntSize(
-            ((fullSize.width + divisor - 1) / divisor).coerceAtLeast(1),
-            ((fullSize.height + divisor - 1) / divisor).coerceAtLeast(1),
-        )
-    }
-    // 各层方差相加。五级折回原尺寸后的标准差约为 37 倍单层半径。
-    val radius = blurRadius.toPx() / 37f
-    val blur = BlurEffect(radius, radius, TileMode.Clamp)
-    val levels = List(BlurSteps + 1) { index ->
-        obtainGraphicsLayer().apply {
-            if (index == 0) {
-                compositingStrategy = CompositingStrategy.Offscreen
-            } else {
-                renderEffect = blur
-            }
         }
-    }
-    // 内层 graphicsLayer 持有实时页面内容。这里缓存引用它的绘制指令，
-    // 不在每次进度更新时重新录制整条模糊链。
-    if (!size.isEmpty()) {
-        levels[0].record(size = fullSize) {
-            drawRect(canvas)
-            drawContent()
-        }
-        for (i in 1..BlurSteps) {
-            val prev = sizes[i - 1]
-            val next = sizes[i]
-            levels[i].record(size = next) {
-                scale(next.width.toFloat() / prev.width, next.height.toFloat() / prev.height, Offset.Zero) {
-                    drawLayer(levels[i - 1])
-                }
-            }
-        }
-    }
-
-    // 横向跨度小于两级，最多两张渐变蒙版。隔离 DstIn，避免擦掉底图。
-    val masks = List(2) {
-        obtainGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
-    }
-    val shade = if (isDark) {
-        Brush.horizontalGradient(
-            0f to Color(0x80505050), 0.62f to Color(0x66222222), 1f to Color(0x661C1C1C),
-        )
-    } else {
-        Brush.horizontalGradient(
-            0f to sidebar.copy(alpha = 0.72f), 1f to canvas.copy(alpha = 0.42f),
-        )
-    }
-
-    onDrawWithContent {
-        val p = progress().coerceIn(0f, 1f)
-        if (p == 0f || size.isEmpty()) {
-            drawContent()
-            return@onDrawWithContent
-        }
-
-        // 左边先失焦，右边稍后追上。两端在完全展开时汇合到同一级。
-        // 压低对数曲线起点的斜率，避免第一帧就跨越整个模糊级别。
-        val blurProgress = p * (0.55f + 0.45f * smoothStep(0f, 0.14f, p))
-        val center = log2(1f + ((1 shl BlurSteps) - 1) * blurProgress).coerceIn(0f, BlurSteps.toFloat())
-        val spread = minOf(0.5f, center * 0.45f, BlurSteps - center)
-        val left = center + spread
-        val right = center - spread
-        val base = right.toInt()
-        val top = ceil(left).toInt().coerceAtMost(BlurSteps)
-
-        for (i in base..top) {
-            val dims = sizes[i]
-            val layer = if (i == base) {
-                levels[i]
-            } else {
-                val mask = masks[i - base - 1]
-                mask.record(size = dims) {
-                    drawLayer(levels[i])
-                    // 权重为 clamp(局部级别 - (i - 1), 0, 1)，由线性渐变完成。
-                    val widthPerLevel = dims.width / (left - right).coerceAtLeast(0.0001f)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Black, Color.Transparent),
-                            startX = (left - i) * widthPerLevel,
-                            endX = (left - i + 1f) * widthPerLevel,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-                mask
-            }
-            scale(size.width / dims.width, size.height / dims.height, Offset.Zero) {
-                drawLayer(layer)
-            }
-        }
-        drawRect(shade, alpha = p * shadeStrength)
-    }
+    })
 }
