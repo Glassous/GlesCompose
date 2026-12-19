@@ -97,6 +97,7 @@ val ChatPanelBoundsTransform = BoundsTransform { _, _ ->
 
 /**
  * 聊天页头像 + 昵称入口（居中纵排），昵称使用液态玻璃胶囊。
+ * [avatarSize] 控制入口头像的实际布局尺寸，便于与来源图片在共享转场时同步缩放。
  *
  * 必须放在 [SharedTransitionScope] 内并与面板的
  * `motion.transition.AnimatedVisibility { ChatPanelOverlay(...) }` 配合使用：
@@ -111,6 +112,7 @@ fun ChatProfileHeader(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     showAvatarFrame: Boolean = true,
+    avatarSize: Dp = 60.dp,
     avatar: @Composable (Modifier) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -153,7 +155,7 @@ fun ChatProfileHeader(
         ) {
             Box(
                 modifier = avatarSharedModifier
-                    .size(60.dp)
+                    .size(avatarSize)
                     .avatarFrame(showAvatarFrame, surface, line),
                 contentAlignment = Alignment.Center,
             ) {

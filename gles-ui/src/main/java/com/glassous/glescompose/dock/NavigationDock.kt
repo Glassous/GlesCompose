@@ -138,8 +138,8 @@ data class NavigationDockDestination(
 
 /** 跨屏插画与目标页面的淡入淡出共用同一时长和曲线。 */
 object DockImageMotion {
-    const val DurationMillis = 420
-    val Easing = CubicBezierEasing(0.32f, 0f, 0.42f, 1f)
+    const val DurationMillis = 300
+    val Easing = CubicBezierEasing(0.22f, 0f, 0.12f, 1f)
     @OptIn(ExperimentalSharedTransitionApi::class)
     internal val bounds = BoundsTransform { _, _ -> tween<Rect>(DurationMillis, easing = Easing) }
 }
