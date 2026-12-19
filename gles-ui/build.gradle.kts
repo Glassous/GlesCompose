@@ -44,6 +44,7 @@ dependencies {
     api(libs.kyant.backdrop)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.emoji.picker)
+    // Host projects can include this module directly with their own version catalog.
+    implementation("androidx.emoji2:emoji2-emojipicker:1.6.0")
     testImplementation(libs.junit)
 }

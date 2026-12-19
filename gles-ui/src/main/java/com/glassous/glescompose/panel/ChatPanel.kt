@@ -186,7 +186,34 @@ fun AnimatedVisibilityScope.ChatPanelOverlay(
     onEditAvatar: (() -> Unit)? = null,
     onEditName: (() -> Unit)? = null,
     edgeFeatherEnabled: Boolean = true,
-    backgroundBackdrop: Backdrop? = null,
+    content: @Composable () -> Unit = {},
+) = ChatPanelOverlay(
+    motion = motion,
+    sharedTransitionScope = sharedTransitionScope,
+    title = title,
+    avatar = avatar,
+    onDismiss = onDismiss,
+    backgroundBackdrop = null,
+    modifier = modifier,
+    onEditAvatar = onEditAvatar,
+    onEditName = onEditName,
+    edgeFeatherEnabled = edgeFeatherEnabled,
+    content = content,
+)
+
+/** Uses the chat content underneath the expanded panel as part of its glass backdrop. */
+@Composable
+fun AnimatedVisibilityScope.ChatPanelOverlay(
+    motion: ChatPanelMotion,
+    sharedTransitionScope: SharedTransitionScope,
+    title: String,
+    avatar: @Composable (Modifier) -> Unit,
+    onDismiss: () -> Unit,
+    backgroundBackdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+    onEditAvatar: (() -> Unit)? = null,
+    onEditName: (() -> Unit)? = null,
+    edgeFeatherEnabled: Boolean = true,
     content: @Composable () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
