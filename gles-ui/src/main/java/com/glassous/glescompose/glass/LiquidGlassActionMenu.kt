@@ -42,7 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.Icon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -62,6 +64,8 @@ object LiquidGlassActionMenuDefaults {
     val MinRowHeight: Dp = 52.dp
     val MenuHorizontalInset: Dp = 22.dp
     val MenuVerticalPadding: Dp = 6.dp
+    val IconSize: Dp = 20.dp
+    val IconGap: Dp = 12.dp
     val SwitchWidth: Dp = 54.dp
     val SwitchGap: Dp = 18.dp
     val HorizontalMargin: Dp = 48.dp
@@ -114,6 +118,7 @@ sealed interface LiquidGlassActionMenuItem {
         override val label: String,
         val dismissOnClick: Boolean = true,
         val onClick: () -> Unit,
+        val icon: ImageVector? = null,
     ) : LiquidGlassActionMenuItem
 
     /** 带液态玻璃开关的行；点击整行或开关均可切换状态，默认不收起菜单。 */
@@ -141,6 +146,7 @@ sealed interface LiquidGlassActionMenuItem {
  * @param topPadding 菜单距容器顶部的偏移（通常为状态栏高度 + 间距）。
  * @param endPadding 菜单距容器右侧的偏移。
  * @param capsuleSize 收起态胶囊尺寸，默认 `96.dp × 48.dp`。
+ * @param menuEndInset 展开后菜单行的右侧内间距，默认与左侧 [LiquidGlassActionMenuDefaults.MenuHorizontalInset] 一致。
  * @param collapsedContent 收起态胶囊内的按钮插槽；触发按钮请绑定 `state.triggerInteractionSource`。
  */
 @Composable
@@ -153,6 +159,7 @@ fun LiquidGlassActionMenuOverlay(
     endPadding: Dp = 24.dp,
     capsuleSize: DpSize = LiquidGlassActionMenuDefaults.CapsuleSize,
     expandedCornerRadius: Dp = LiquidGlassActionMenuDefaults.ExpandedCornerRadius,
+    menuEndInset: Dp = LiquidGlassActionMenuDefaults.MenuHorizontalInset,
     collapsedContent: @Composable RowScope.(LiquidGlassActionMenuState) -> Unit,
 ) {
     val pressed by state.triggerInteractionSource.collectIsPressedAsState()
@@ -204,7 +211,14 @@ fun LiquidGlassActionMenuOverlay(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxMenuWidth = (maxWidth - LiquidGlassActionMenuDefaults.HorizontalMargin)
             .coerceAtLeast(capsuleSize.width)
-        val menuWidth = remember(displayItems, measurer, labelStyle, maxMenuWidth, density) {
+        val resolvedEndInset = maxOf(menuEndInset, 0.dp)
+        val hasAnyIcon = displayItems.any { it is LiquidGlassActionMenuItem.Action && it.icon != null }
+        val iconReserve = if (hasAnyIcon) {
+            LiquidGlassActionMenuDefaults.IconSize + LiquidGlassActionMenuDefaults.IconGap
+        } else {
+            0.dp
+        }
+        val menuWidth = remember(displayItems, measurer, labelStyle, maxMenuWidth, density, resolvedEndInset, iconReserve) {
             with(density) {
                 val maxContentWidth = displayItems.maxOfOrNull { item ->
                     val labelWidth = measurer.measure(
@@ -213,13 +227,13 @@ fun LiquidGlassActionMenuOverlay(
                         softWrap = false,
                     ).size.width.toDp()
                     when (item) {
-                        is LiquidGlassActionMenuItem.Action -> labelWidth
+                        is LiquidGlassActionMenuItem.Action -> labelWidth + iconReserve
                         is LiquidGlassActionMenuItem.Toggle ->
                             labelWidth + LiquidGlassActionMenuDefaults.SwitchGap +
                                 LiquidGlassActionMenuDefaults.SwitchWidth
                     }
                 } ?: 0.dp
-                (maxContentWidth + LiquidGlassActionMenuDefaults.MenuHorizontalInset * 2 + 1.dp)
+                (maxContentWidth + LiquidGlassActionMenuDefaults.MenuHorizontalInset + resolvedEndInset + 1.dp)
                     .coerceIn(capsuleSize.width, maxMenuWidth)
             }
         }
@@ -315,6 +329,8 @@ fun LiquidGlassActionMenuOverlay(
                                 height = rowHeight,
                                 progress = p,
                                 start = start,
+                                endInset = resolvedEndInset,
+                                reserveIconSpace = hasAnyIcon,
                                 onDismiss = { state.dismiss() },
                             )
                         }
@@ -331,6 +347,8 @@ private fun ActionMenuRow(
     height: Dp,
     progress: Float,
     start: Float,
+    endInset: Dp,
+    reserveIconSpace: Boolean,
     onDismiss: () -> Unit,
 ) {
     val opacity = 1f - smoothFadeOut(progress, start, start + 0.5f)
@@ -355,9 +373,22 @@ private fun ActionMenuRow(
                 translationY = -12.dp.toPx() * (1f - opacity)
             }
             .clickable(enabled = opacity > 0.6f, onClick = onClick)
-            .padding(horizontal = LiquidGlassActionMenuDefaults.MenuHorizontalInset),
+            .padding(start = LiquidGlassActionMenuDefaults.MenuHorizontalInset, end = endInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (item is LiquidGlassActionMenuItem.Action && reserveIconSpace) {
+            if (item.icon != null) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = LocalContentColor.current.copy(alpha = 0.9f),
+                    modifier = Modifier.size(LiquidGlassActionMenuDefaults.IconSize),
+                )
+            } else {
+                Spacer(Modifier.size(LiquidGlassActionMenuDefaults.IconSize))
+            }
+            Spacer(Modifier.width(LiquidGlassActionMenuDefaults.IconGap))
+        }
         Text(
             text = item.label,
             modifier = Modifier.weight(1f, fill = false),

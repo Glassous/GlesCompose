@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -184,6 +185,7 @@ fun FixedPageTopBar(
     backgroundColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
     edgeFeatherEnabled: Boolean = true,
+    backIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
 ) {
     val barFadeBrush = remember(backgroundColor, edgeFeatherEnabled) {
         if (edgeFeatherEnabled) topBarFadeBrush(backgroundColor) else null
@@ -242,7 +244,7 @@ fun FixedPageTopBar(
                     size = 44.dp
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = backIcon,
                         contentDescription = "返回",
                         modifier = Modifier.size(20.dp)
                     )

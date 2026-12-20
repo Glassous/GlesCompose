@@ -134,6 +134,7 @@ data class NavigationDockDestination(
     val glyph: ImageVector,
     val label: String,
     val badgeCount: Int = 0,
+    val iconContent: (@Composable (selected: Boolean, tint: Color, modifier: Modifier) -> Unit)? = null,
 )
 
 /** 跨屏插画与目标页面的淡入淡出共用同一时长和曲线。 */
@@ -968,6 +969,7 @@ fun NavigationDock(
                             DockItem(
                                 destination = destination,
                                 index = index,
+                                selected = index == selectedIndex,
                                 lens = lens,
                                 lift = lift,
                                 collapse = collapse,
@@ -986,6 +988,7 @@ fun NavigationDock(
                             DockItem(
                                 destination = destination,
                                 index = index,
+                                selected = index == selectedIndex,
                                 lens = lens,
                                 lift = lift,
                                 collapse = collapse,
@@ -1306,6 +1309,7 @@ private fun rememberWidestLabelPx(destinations: List<NavigationDockDestination>)
 private fun DockItem(
     destination: NavigationDockDestination,
     index: Int,
+    selected: Boolean,
     lens: ResettableSpring,
     lift: ResettableSpring,
     collapse: ResettableSpring,
@@ -1416,12 +1420,18 @@ private fun DockItem(
             if (vertical) {
                 // 竖排：图标与标签并排，折叠时标签淡出并收拢宽度，图标回到居中
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = destination.glyph,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(NavigationDockDefaults.IconSize),
-                    )
+                    val iconModifier = Modifier.size(NavigationDockDefaults.IconSize)
+                    val customIcon = destination.iconContent
+                    if (customIcon != null) {
+                        customIcon(selected, contentColor, iconModifier)
+                    } else {
+                        Icon(
+                            imageVector = destination.glyph,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = iconModifier,
+                        )
+                    }
                     Spacer(
                         Modifier
                             .dockCollapseExtent(collapse, vertical = true)
@@ -1442,12 +1452,18 @@ private fun DockItem(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(
-                        imageVector = destination.glyph,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(NavigationDockDefaults.HorizontalIconSize),
-                    )
+                    val iconModifier = Modifier.size(NavigationDockDefaults.HorizontalIconSize)
+                    val customIcon = destination.iconContent
+                    if (customIcon != null) {
+                        customIcon(selected, contentColor, iconModifier)
+                    } else {
+                        Icon(
+                            imageVector = destination.glyph,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = iconModifier,
+                        )
+                    }
                     Spacer(Modifier.height(NavigationDockDefaults.LabelGap))
                     Text(
                         text = destination.label,
