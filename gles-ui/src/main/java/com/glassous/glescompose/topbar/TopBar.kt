@@ -153,15 +153,16 @@ fun PageBackdropBox(
     topBar: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val glassEnabled = LocalLiquidGlassEnabled.current
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(contentBackdrop)
+                .then(if (glassEnabled) Modifier.layerBackdrop(contentBackdrop) else Modifier)
                 .background(backgroundColor),
             content = content,
         )
-        CompositionLocalProvider(LocalPageContentBackdrop provides contentBackdrop) {
+        CompositionLocalProvider(LocalPageContentBackdrop provides if (glassEnabled) contentBackdrop else null) {
             topBar()
         }
     }

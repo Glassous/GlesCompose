@@ -339,6 +339,7 @@ internal class FloatingSheetEntry(
     var dragHandle by mutableStateOf(dragHandle)
     var properties by mutableStateOf(properties)
     var content by mutableStateOf(content)
+    var closing by mutableStateOf(false)
 
     fun update(
         onDismissRequest: () -> Unit,
@@ -375,12 +376,18 @@ class FloatingBottomSheetHostState {
     internal val entries = mutableStateListOf<FloatingSheetEntry>()
 
     internal fun attach(entry: FloatingSheetEntry) {
+        entry.closing = false
         if (entries.none { it.id == entry.id }) {
             entries.add(entry)
         }
     }
 
     internal fun detach(entry: FloatingSheetEntry) {
+        // 先标记关闭，等待 Overlay 播放完下滑退场动画后再从 entries 移除。
+        entry.closing = true
+    }
+
+    internal fun remove(entry: FloatingSheetEntry) {
         entries.removeAll { it.id == entry.id }
     }
 }
@@ -415,6 +422,8 @@ fun FloatingBottomSheetHost(
                     dragHandle = entry.dragHandle,
                     properties = entry.properties,
                     dialogWindow = null,
+                    closing = entry.closing,
+                    onExitComplete = { hostState.remove(entry) },
                     content = entry.content,
                 )
             }
@@ -720,9 +729,12 @@ private fun FloatingBottomSheetOverlay(
     dragHandle: (@Composable () -> Unit)?,
     properties: FloatingBottomSheetProperties,
     dialogWindow: android.view.Window?,
+    closing: Boolean = false,
+    onExitComplete: (() -> Unit)? = null,
     content: @Composable FloatingBottomSheetScope.() -> Unit,
 ) {
     val latestOnDismiss by rememberUpdatedState(onDismissRequest)
+    val latestOnExitComplete by rememberUpdatedState(onExitComplete)
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -835,6 +847,7 @@ private fun FloatingBottomSheetOverlay(
             val backProgress = remember { Animatable(0f) }
             var backSwipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
             var settleJob by remember { mutableStateOf<Job?>(null) }
+            var dismissJob by remember { mutableStateOf<Job?>(null) }
 
             val spatialSpec: AnimationSpec<Float> = MaterialTheme.motionScheme.defaultSpatialSpec()
             val effectsSpec: AnimationSpec<Float> = MaterialTheme.motionScheme.defaultEffectsSpec()
@@ -862,16 +875,7 @@ private fun FloatingBottomSheetOverlay(
 
             val hiddenOffsetPx = (sheetHeightPx + bottomMarginPx + with(density) { 28.dp.toPx() }).coerceAtLeast(1f)
 
-            suspend fun performDismiss(initialVelocity: Float = 0f) {
-                if (isDismissing) return
-                if (!sheetState.confirmValueChange(FloatingSheetValue.Hidden)) {
-                    if (dismissOffsetAnimatable.value > 0.5f) {
-                        dismissOffsetAnimatable.animateTo(0f, spatialSpec)
-                    } else if (dismissOffsetAnimatable.value > 0f) {
-                        dismissOffsetAnimatable.snapTo(0f)
-                    }
-                    return
-                }
+            suspend fun animateSheetOut(initialVelocity: Float = 0f) {
                 isDismissing = true
                 sheetState.targetValue = FloatingSheetValue.Hidden
                 val dismissTarget = (sheetHeightPx + bottomMarginPx + with(density) { 28.dp.toPx() }).coerceAtLeast(900f)
@@ -891,7 +895,39 @@ private fun FloatingBottomSheetOverlay(
                     }
                 }
                 sheetState.currentValue = FloatingSheetValue.Hidden
+            }
+
+            suspend fun performDismiss(initialVelocity: Float = 0f) {
+                if (isDismissing) return
+                if (!sheetState.confirmValueChange(FloatingSheetValue.Hidden)) {
+                    if (dismissOffsetAnimatable.value > 0.5f) {
+                        dismissOffsetAnimatable.animateTo(0f, spatialSpec)
+                    } else if (dismissOffsetAnimatable.value > 0f) {
+                        dismissOffsetAnimatable.snapTo(0f)
+                    }
+                    return
+                }
+                val job = coroutineScope.launch { animateSheetOut(initialVelocity) }
+                dismissJob = job
+                job.join()
                 latestOnDismiss()
+            }
+
+            // 调用方直接将条件置为 false 时，宿主仍保留 Entry 并在此补播下滑退场动画。
+            LaunchedEffect(closing) {
+                if (!closing) return@LaunchedEffect
+                if (!entranceStarted && !isDismissing) {
+                    latestOnExitComplete?.invoke()
+                    return@LaunchedEffect
+                }
+                val active = dismissJob
+                if (active != null && active.isActive) {
+                    active.join()
+                } else if (!isDismissing) {
+                    settleJob?.cancel()
+                    animateSheetOut(initialVelocity = 0f)
+                }
+                latestOnExitComplete?.invoke()
             }
 
             suspend fun settleAfterDrag(velocityY: Float) {
@@ -1031,7 +1067,7 @@ private fun FloatingBottomSheetOverlay(
             // 首次测量后从视口下方以弹簧物理入场
             val hasMeasuredHeight = sheetHeightPx > 0f
             LaunchedEffect(hasMeasuredHeight) {
-                if (!hasMeasuredHeight || entranceStarted) return@LaunchedEffect
+                if (!hasMeasuredHeight || entranceStarted || closing || isDismissing) return@LaunchedEffect
                 val startHidden = sheetHeightPx + bottomMarginPx + with(density) { 28.dp.toPx() }
                 dismissOffsetAnimatable.snapTo(startHidden)
                 scrimAnimatable.snapTo(0f)
@@ -1046,7 +1082,7 @@ private fun FloatingBottomSheetOverlay(
             }
 
             // 系统预测性返回手势（1:1 跟手缩放、偏移与遮罩衰减）
-            PredictiveBackHandler(enabled = properties.dismissOnBackPress && !isDismissing) { progressFlow ->
+            PredictiveBackHandler(enabled = properties.dismissOnBackPress && !isDismissing && !closing) { progressFlow ->
                 try {
                     progressFlow.collect { backEvent ->
                         backSwipeEdge = backEvent.swipeEdge
@@ -1059,7 +1095,7 @@ private fun FloatingBottomSheetOverlay(
             }
 
             // 当禁止返回关闭时屏蔽 Back 键
-            BackHandler(enabled = !properties.dismissOnBackPress) {}
+            BackHandler(enabled = !properties.dismissOnBackPress && !closing) {}
 
             var nestedPull by remember { mutableStateOf(false) }
             // 子列表先滚动。只接管到顶后未消费的下拉，不把列表上滑或惯性当作展开。
@@ -1177,7 +1213,7 @@ private fun FloatingBottomSheetOverlay(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            enabled = properties.dismissOnClickOutside && entranceStarted && !isDismissing
+                            enabled = properties.dismissOnClickOutside && entranceStarted && !isDismissing && !closing
                         ) {
                             coroutineScope.launch { performDismiss() }
                         }

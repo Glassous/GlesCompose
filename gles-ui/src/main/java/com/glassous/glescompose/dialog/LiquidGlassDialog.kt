@@ -64,6 +64,7 @@ import com.glassous.glescompose.glass.glassSurface
 import com.glassous.glescompose.glass.isDarkSurface
 import com.glassous.glescompose.motion.GlesMotion
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** 液态玻璃弹窗配置参数。 */
@@ -103,6 +104,7 @@ internal class LiquidGlassDialogEntry(
     var contentColor by mutableStateOf(contentColor)
     var properties by mutableStateOf(properties)
     var content by mutableStateOf(content)
+    var closing by mutableStateOf(false)
 
     fun update(
         onDismissRequest: () -> Unit,
@@ -129,10 +131,16 @@ class LiquidGlassDialogHostState {
     internal val entries = mutableStateListOf<LiquidGlassDialogEntry>()
 
     internal fun attach(entry: LiquidGlassDialogEntry) {
+        entry.closing = false
         if (entries.none { it.id == entry.id }) entries.add(entry)
     }
 
     internal fun detach(entry: LiquidGlassDialogEntry) {
+        // 先标记关闭，交由 Overlay 播放退场动画后再真正从 entries 移除。
+        entry.closing = true
+    }
+
+    internal fun remove(entry: LiquidGlassDialogEntry) {
         entries.removeAll { it.id == entry.id }
     }
 }
@@ -167,6 +175,8 @@ fun LiquidGlassDialogHost(
                     containerColor = entry.containerColor,
                     contentColor = entry.contentColor,
                     properties = entry.properties,
+                    closing = entry.closing,
+                    onExitComplete = { hostState.remove(entry) },
                     content = entry.content,
                 )
             }
@@ -182,13 +192,17 @@ private fun LiquidGlassDialogOverlay(
     containerColor: Color,
     contentColor: Color,
     properties: LiquidGlassDialogProperties,
+    closing: Boolean,
+    onExitComplete: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val latestOnDismiss by rememberUpdatedState(onDismissRequest)
+    val latestOnExitComplete by rememberUpdatedState(onExitComplete)
     val latestProperties by rememberUpdatedState(properties)
     val progress = remember { Animatable(0f) }
     var dismissing by remember { mutableStateOf(false) }
+    var dismissJob by remember { mutableStateOf<Job?>(null) }
 
     val isDark = isDarkSurface()
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
@@ -207,9 +221,9 @@ private fun LiquidGlassDialogOverlay(
     val maxWidth = LiquidGlassDialogDefaults.MaxWidth
 
     fun dismiss() {
-        if (dismissing) return
+        if (dismissing || closing) return
         dismissing = true
-        scope.launch {
+        dismissJob = scope.launch {
             progress.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(
@@ -221,14 +235,34 @@ private fun LiquidGlassDialogOverlay(
         }
     }
 
-    LaunchedEffect(Unit) {
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
-        )
+    LaunchedEffect(closing) {
+        if (!closing) return@LaunchedEffect
+        val running = dismissJob
+        if (running != null) {
+            running.join()
+        } else if (!dismissing) {
+            dismissing = true
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = 170,
+                    easing = GlesMotion.EmphasizedAccelerate,
+                ),
+            )
+        }
+        latestOnExitComplete()
     }
 
-    BackHandler(enabled = properties.dismissOnBackPress) { dismiss() }
+    LaunchedEffect(Unit) {
+        if (!closing && !dismissing) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+            )
+        }
+    }
+
+    BackHandler(enabled = properties.dismissOnBackPress && !closing && !dismissing) { dismiss() }
 
     Box(modifier = Modifier.fillMaxSize().imePadding()) {
         Box(
@@ -237,7 +271,7 @@ private fun LiquidGlassDialogOverlay(
                 .alpha(progress.value.coerceIn(0f, 1f))
                 .background(scrimColor)
                 .then(
-                    if (properties.dismissOnClickOutside) {
+                    if (properties.dismissOnClickOutside && !closing && !dismissing) {
                         Modifier.clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
