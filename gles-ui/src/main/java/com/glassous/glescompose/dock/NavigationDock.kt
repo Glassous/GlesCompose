@@ -173,7 +173,7 @@ data class NavigationDockLeadingAction(
     /**
      * 插画与目标页面同名共享元素（如聊天面板头像）的键：
      * 非空且位于 [SharedTransitionScope] 内时，入口插画会在所属次级页面打开期间脱离按钮，
-     * 以头像级共享元素飞行到目标页面的同名元素位置；整页容器共享仍然保留，两者互不干扰。
+     * 以头像级共享元素飞行到目标页面的同名元素位置；为 null 时保持原有整体容器共享。
      */
     val imageSharedKey: String? = null,
     /** 回传按钮中心在根坐标系中的位置，供导览完成星光彩蛋精确定位 */
@@ -1266,11 +1266,9 @@ private fun DockLeadingCircleButton(
         }
     }
 
-    // 容器共享与图片共享可以并存：容器负责整页从入口图标展开 / 收折，
-    // 图片元素（imageSharedKey）在根叠加层独立飞行；打开期间按钮内原插画由 AnimatedVisibility 隐藏，
-    // 容器源只剩透明占位，因此不会重复绘制入口插画，也不会把飞行图片再缩放一次。
+    // 图片共享时不能再由 AnimatedContent 复制一份入口并将整页缩放到它的边界。
     val origin = action.sharedOrigin
-    if (origin != null) {
+    if (origin != null && (action.imageSharedKey == null || cachedImagePainter == null)) {
         // 透明背景插画按钮本身不做圆形裁切，叠加层中保持 RectangleShape，
         // 避免收起末尾被 OverlayClip(CircleShape) 裁成圆圈直至动画结束才恢复原图。
         val overlayShape = if (cachedImagePainter != null) RectangleShape else CircleShape
