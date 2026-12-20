@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -199,10 +200,14 @@ fun SecondaryPageHost(
     state: SecondaryPageHostState,
     main: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onReturningOriginChanged: (SecondarySharedOrigin?) -> Unit = {},
+    suppressReturnOnDrag: (SecondarySharedOrigin) -> Boolean = { true },
     content: @Composable (SecondaryPageDestination) -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val currentOnReturningOriginChanged by rememberUpdatedState(onReturningOriginChanged)
+    val currentSuppressReturnOnDrag by rememberUpdatedState(suppressReturnOnDrag)
     val levelTransitionRunning = remember(state) {
         mutableStateListOf<Boolean>().apply {
             repeat(state.maxDepth) { add(false) }
@@ -340,7 +345,14 @@ fun SecondaryPageHost(
             derivedStateOf { levelTransitionRunning.any { it } }
         }
         val stackSize = state.stack.size
-        LaunchedEffect(sharedTransitionActive, anyLevelRunning) {
+        LaunchedEffect(returningOrigin) {
+            currentOnReturningOriginChanged(returningOrigin)
+        }
+        LaunchedEffect(sharedTransitionActive, anyLevelRunning, returningOrigin) {
+            // 出栈与共享层首次布局之间可能有一帧空档。无动画时也要释放返回保护。
+            if (returningOrigin != null && !sharedTransitionActive && !anyLevelRunning) {
+                withFrameNanos { }
+            }
             if (!sharedTransitionActive && !anyLevelRunning) {
                 returningOrigin = null
                 suppressedReturnOriginState.value = null
@@ -367,7 +379,9 @@ fun SecondaryPageHost(
                     .fillMaxSize()
                     .detectDragWithoutConsuming {
                         activeReturningOrigin?.let { targetOrigin ->
-                            suppressedReturnOriginState.value = targetOrigin
+                            if (currentSuppressReturnOnDrag(targetOrigin)) {
+                                suppressedReturnOriginState.value = targetOrigin
+                            }
                         }
                     }
             ) {
