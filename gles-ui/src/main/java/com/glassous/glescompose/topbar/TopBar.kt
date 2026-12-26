@@ -5,7 +5,6 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -98,9 +97,6 @@ fun GlassTopBarIconButton(
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val isDark = isDarkSurface()
     val tintColor = defaultTonalCardColor().copy(alpha = if (isDark) 0.62f else 0.68f)
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(
-        alpha = if (isDark) 0.36f else 0.28f
-    )
 
     IconButton(
         shapes = IconButtonDefaults.shapes(),
@@ -111,14 +107,14 @@ fun GlassTopBarIconButton(
                 backdrop = backdrop,
                 shape = { CircleShape },
                 tintColor = tintColor,
-                blurRadius = 14.dp,
-                refractionHeight = 10.dp,
-                refractionAmount = 20.dp,
+                blurRadius = 4.dp,
+                refractionHeight = 16.dp,
+                refractionAmount = 32.dp,
                 liquidGlassEnabled = liquidGlassEnabled,
-                depthEffect = true,
+                depthEffect = false,
                 chromaticAberration = false,
-            )
-            .border(0.5.dp, outlineColor, CircleShape),
+                edgeSamplingMargin = true,
+            ),
         colors = IconButtonDefaults.iconButtonColors(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,

@@ -3,7 +3,6 @@ package com.glassous.glescompose.glass
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -272,11 +271,8 @@ fun LiquidGlassActionMenuOverlay(
             MaterialTheme.colorScheme.surfaceContainerLowest
         }).copy(alpha = if (isDark) 0.76f else 0.82f)
         val menuTint = lerp(dockGlassTint(), expandedTint, clampedProgress)
-        val menuBlurRadius = (14f + 8f * clampedProgress).dp
-        val menuRefractionAmount = (22f - 4f * clampedProgress).dp
-        val menuOutlineColor = MaterialTheme.colorScheme.outlineVariant.copy(
-            alpha = if (isDark) 0.44f else 0.30f,
-        )
+        val menuBlurRadius = (4f + 18f * clampedProgress).dp
+        val menuRefractionAmount = (32f - 14f * clampedProgress).dp
 
         Box(
             modifier = Modifier
@@ -288,12 +284,12 @@ fun LiquidGlassActionMenuOverlay(
                     shape = { shape },
                     tintColor = menuTint,
                     blurRadius = menuBlurRadius,
-                    refractionHeight = 12.dp,
+                    refractionHeight = 16.dp,
                     refractionAmount = menuRefractionAmount,
-                    depthEffect = true,
+                    depthEffect = false,
                     chromaticAberration = false,
+                    edgeSamplingMargin = true,
                 )
-                .border(0.5.dp, menuOutlineColor, shape)
                 .clip(shape),
             contentAlignment = Alignment.TopEnd,
         ) {
