@@ -130,6 +130,7 @@ fun Modifier.glassSurface(
     exportedBackdrop: LayerBackdrop? = null,
     depthEffect: Boolean = true,
     chromaticAberration: Boolean = false,
+    edgeSamplingMargin: Boolean = false,
 ): Modifier {
     if (!liquidGlassEnabled || backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         val opaqueColor = if (tintColor == Color.Transparent) Color.Transparent else tintColor.copy(alpha = 1f)
@@ -151,6 +152,10 @@ fun Modifier.glassSurface(
             // 其它形状（如 RectangleShape）会直接抛 UnsupportedOperationException，
             // 这里统一兜底为“仅模糊”，避免任何调用点因形状不被支持而崩溃。
             if (canUseLens && shape() is CornerBasedShape) {
+                if (edgeSamplingMargin) {
+                    // 先补足到「位移 + 折射高度」：lens() 内部会再收窄 refractionHeight，最终正好剩位移量
+                    padding = (refractionAmount + refractionHeight).toPx()
+                }
                 lens(
                     refractionHeight = refractionHeight.toPx(),
                     refractionAmount = refractionAmount.toPx(),
@@ -248,11 +253,8 @@ fun SheetGlassSurface(
 }
 
 @Composable
-internal fun dockGlassTint(): Color {
-    val colors = MaterialTheme.colorScheme
-    return if (colors.surface.luminance() < .5f) colors.surfaceContainerHigh.copy(alpha = .60f)
-    else colors.surfaceBright.copy(alpha = .66f)
-}
+internal fun dockGlassTint(): Color =
+    MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
 
 @Composable
 internal fun Modifier.dockGlass(
@@ -262,6 +264,7 @@ internal fun Modifier.dockGlass(
     enabled: Boolean = LocalLiquidGlassEnabled.current
 ) = glassSurface(
     backdrop = backdrop, shape = shape, tintColor = tint,
-    blurRadius = 14.dp, refractionHeight = 12.dp, refractionAmount = 22.dp,
-    liquidGlassEnabled = enabled, depthEffect = true, chromaticAberration = false
+    blurRadius = 4.dp, refractionHeight = 16.dp, refractionAmount = 32.dp,
+    liquidGlassEnabled = enabled, depthEffect = false, chromaticAberration = false,
+    edgeSamplingMargin = true,
 )

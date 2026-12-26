@@ -540,10 +540,10 @@ fun NavigationDock(
     }
     val colorScheme = MaterialTheme.colorScheme
 
-    val contentColor = colorScheme.onSurfaceVariant
-    val tintColor = colorScheme.onPrimaryContainer
-    val lensColor = colorScheme.primaryContainer
-    val lensLiftColor = colorScheme.onPrimaryContainer
+    val contentColor = colorScheme.onSurface
+    val tintColor = colorScheme.primary
+    val lensColor = colorScheme.secondaryContainer
+    val lensLiftColor = colorScheme.onSecondaryContainer
     val rootBackdrop = LocalRootBackdrop.current
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
 
@@ -945,7 +945,7 @@ fun NavigationDock(
                     lensColor,
                     lensLiftColor,
                     0.08f * liftFraction,
-                ).copy(alpha = if (isDarkDock) 0.48f else 0.54f)
+                ).copy(alpha = 0.55f)
                 Box(
                     modifier = Modifier
                         .lensRectPlacement(lens, lift, extentPx, lensGrowthPx, vertical)
@@ -953,12 +953,13 @@ fun NavigationDock(
                             backdrop = rootBackdrop,
                             shape = { CircleShape },
                             tintColor = resolvedLensColor,
-                            blurRadius = 14.dp,
-                            refractionHeight = (10f + 4f * liftFraction).dp,
-                            refractionAmount = (20f + 8f * liftFraction).dp,
+                            blurRadius = 4.dp,
+                            refractionHeight = 16.dp,
+                            refractionAmount = 32.dp,
                             liquidGlassEnabled = liquidGlassEnabled,
-                            depthEffect = true,
+                            depthEffect = false,
                             chromaticAberration = false,
+                            edgeSamplingMargin = true,
                         )
                 )
 
