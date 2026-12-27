@@ -3,7 +3,7 @@
 
     <application
         android:label="GlesCompose Demo"
-        android:icon="@drawable/ic_gles_logo"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Demo">
         <activity
             android:name=".DemoActivity"

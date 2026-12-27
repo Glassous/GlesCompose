@@ -1,7 +1,15 @@
 package com.glassous.glescompose.glass
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
+import android.os.Build
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -131,9 +139,8 @@ sealed interface LiquidGlassActionMenuItem {
 /**
  * 右上角液态玻璃呼出卡片转场容器：
  * - 收起态为一个紧凑的液态玻璃胶囊（默认 `96.dp × 48.dp`），可放入操作图标与“更多”触发按钮；
- * - 按压触发按钮时产生轻微微缩回弹（`-0.032f`）；
- * - 展开时锚定右上角，通过弹簧动效向左侧与下方连续变形为圆角卡片（`24.dp → 28.dp`）；
- * - 收起态按钮随进度平滑淡出，菜单行按阶梯错峰淡入并伴随轻微上移；
+ * - 玻璃胶囊与卡片以液滴轮廓融合，内容整体缩放、模糊并淡入；
+ * - 收起时先淡出内容，再将卡片吸回胶囊；
  * - 支持系统返回键与点击菜单外部区域自动收起，菜单超高时自动启用纵向滚动。
  *
  * 请将该组件置于覆盖页面内容的 `Box(Modifier.fillMaxSize())` 中，以便外部点击拦截层生效。
@@ -162,23 +169,10 @@ fun LiquidGlassActionMenuOverlay(
     collapsedContent: @Composable RowScope.(LiquidGlassActionMenuState) -> Unit,
 ) {
     val pressed by state.triggerInteractionSource.collectIsPressedAsState()
-    val motion = remember { Animatable(if (state.expanded) 1f else 0f) }
-
-    LaunchedEffect(state.expanded, pressed) {
-        val target = when {
-            state.expanded -> 1f
-            pressed -> -0.045f
-            else -> 0f
-        }
-        motion.animateTo(
-            targetValue = target,
-            animationSpec = spring(
-                dampingRatio = if (state.expanded) 0.56f else 0.76f,
-                stiffness = if (state.expanded) 320f else 460f,
-                visibilityThreshold = 0.002f,
-            ),
-        )
-    }
+    val pressScale by animateFloatAsState(
+        if (pressed && !state.expanded) 0.968f else 1f,
+        spring(dampingRatio = 0.76f, stiffness = 460f),
+    )
 
     BackHandler(enabled = state.expanded) {
         state.dismiss()
@@ -191,7 +185,6 @@ fun LiquidGlassActionMenuOverlay(
     }
     val displayItems = if (state.expanded) items else retainedItems
 
-    val p = motion.value
     val density = LocalDensity.current
     val labelStyle = MaterialTheme.typography.bodyLarge
     val measurer = rememberTextMeasurer()
@@ -200,13 +193,6 @@ fun LiquidGlassActionMenuOverlay(
         LiquidGlassActionMenuDefaults.MinRowHeight,
         with(density) { 26.sp.toDp() + 16.dp },
     )
-    val collapsedCorner = capsuleSize.height / 2f
-    val cornerRadius = (collapsedCorner.value + (expandedCornerRadius.value - collapsedCorner.value) * p)
-        .coerceAtLeast(0f)
-        .dp
-    val shape = RoundedCornerShape(cornerRadius)
-    val buttonsAlpha = smoothFadeOut(p, 0f, 0.32f)
-
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxMenuWidth = (maxWidth - LiquidGlassActionMenuDefaults.HorizontalMargin)
             .coerceAtLeast(capsuleSize.width)
@@ -238,12 +224,37 @@ fun LiquidGlassActionMenuOverlay(
         }
         val rawMenuHeight = rowHeight * displayItems.size +
             LiquidGlassActionMenuDefaults.MenuVerticalPadding * 2
-        val maxMenuHeight = (maxHeight - topPadding - LiquidGlassActionMenuDefaults.BottomMargin)
+        val menuTop = (capsuleSize.height - 8.dp).coerceAtLeast(0.dp)
+        val maxMenuHeight = (maxHeight - topPadding - menuTop - LiquidGlassActionMenuDefaults.BottomMargin)
             .coerceAtLeast(capsuleSize.height)
         val targetMenuHeight = minOf(rawMenuHeight, maxMenuHeight)
 
+        val motion = remember(capsuleSize, menuWidth, targetMenuHeight, expandedCornerRadius) {
+            ActionMenuMotion(
+                Size(capsuleSize.width.value, capsuleSize.height.value),
+                Size(menuWidth.value, targetMenuHeight.value),
+                expandedCornerRadius.value,
+                menuTop.value,
+            )
+        }
+        var previousExpanded by remember { mutableStateOf(state.expanded) }
+        var frame by remember(motion) {
+            mutableStateOf(if (previousExpanded) motion.opened else motion.closed)
+        }
+        LaunchedEffect(motion, state.expanded) {
+            val opening = state.expanded
+            previousExpanded = opening
+            val from = frame
+            if (from == (if (opening) motion.opened else motion.closed)) return@LaunchedEffect
+            val duration = if (opening) OpenMillis else CloseMillis
+            animate(0f, duration.toFloat(), animationSpec = tween(duration, easing = LinearEasing)) { ms, _ ->
+                frame = if (opening) motion.open(ms, from) else motion.close(ms, from)
+            }
+        }
+        val closed = frame == motion.closed
+        val plateOnly = frame == motion.opened || frame.containsDrop()
         // 点击菜单外任意位置即收起并消费事件
-        if (state.expanded || p > 0.02f) {
+        if (state.expanded || !closed) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -261,9 +272,22 @@ fun LiquidGlassActionMenuOverlay(
             )
         }
 
-        val currentWidth = (capsuleSize.width + (menuWidth - capsuleSize.width) * p).coerceAtLeast(0.dp)
-        val currentHeight = (capsuleSize.height + (targetMenuHeight - capsuleSize.height) * p).coerceAtLeast(0.dp)
-        val clampedProgress = p.coerceIn(0f, 1f)
+        val plate = frame.plate
+        val drop = frame.drop
+        val bounds = when {
+            closed -> drop
+            plateOnly -> plate
+            else -> Rect(
+                minOf(plate.left, drop.left), minOf(plate.top, drop.top),
+                maxOf(plate.right, drop.right), maxOf(plate.bottom, drop.bottom),
+            ).inflate(frame.blend / 4)
+        }
+        val shape = when {
+            closed -> RoundedCornerShape(50)
+            plateOnly -> RoundedCornerShape(frame.radius.dp)
+            else -> remember(frame) { ActionMenuShape(frame, bounds) }
+        }
+        val clampedProgress = frame.tint
         val isDark = isDarkSurface()
         val expandedTint = (if (isDark) {
             MaterialTheme.colorScheme.surfaceContainerHigh
@@ -277,8 +301,16 @@ fun LiquidGlassActionMenuOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = topPadding, end = endPadding)
-                .size(width = currentWidth, height = currentHeight)
+                .offset(
+                    x = bounds.right.dp - endPadding - capsuleSize.width / 2,
+                    y = topPadding + capsuleSize.height / 2 + bounds.top.dp,
+                )
+                .wrapContentSize(Alignment.TopEnd, unbounded = true)
+                .requiredSize(bounds.width.dp, bounds.height.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .glassSurface(
                     backdrop = backdrop,
                     shape = { shape },
@@ -294,37 +326,47 @@ fun LiquidGlassActionMenuOverlay(
             contentAlignment = Alignment.TopEnd,
         ) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                if (buttonsAlpha > 0f) {
+                if (frame.glyphs > 0f) {
                     Row(
                         modifier = Modifier
+                            .offset((drop.center.x - bounds.right).dp + capsuleSize.width / 2,
+                                (drop.center.y - bounds.top).dp - capsuleSize.height / 2)
+                            .wrapContentSize(Alignment.TopEnd, unbounded = true)
                             .requiredSize(capsuleSize.width, capsuleSize.height)
-                            .graphicsLayer { alpha = buttonsAlpha },
+                            .graphicsLayer {
+                                alpha = frame.glyphs
+                                scaleX = drop.width / capsuleSize.width.value
+                                scaleY = drop.height / capsuleSize.height.value
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         collapsedContent(state)
                     }
                 }
 
-                if (p > 0.18f && displayItems.isNotEmpty()) {
-                    val step = if (displayItems.size <= 1) {
-                        0f
-                    } else {
-                        (0.24f / (displayItems.size - 1)).coerceAtMost(0.12f)
-                    }
+                if (frame.content > 0f && displayItems.isNotEmpty()) {
                     Column(
                         modifier = Modifier
+                            .offset((plate.center.x - bounds.right).dp + menuWidth / 2,
+                                (plate.center.y - bounds.top).dp - targetMenuHeight / 2)
                             .wrapContentSize(Alignment.TopEnd, unbounded = true)
                             .requiredSize(menuWidth, targetMenuHeight)
+                            .graphicsLayer {
+                                alpha = frame.content
+                                scaleX = plate.width / menuWidth.value
+                                scaleY = scaleX
+                                renderEffect = if (Build.VERSION.SDK_INT >= 31 && frame.blur > 0.1f) {
+                                    val radius = frame.blur.dp.toPx()
+                                    BlurEffect(radius, radius)
+                                } else null
+                            }
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = LiquidGlassActionMenuDefaults.MenuVerticalPadding),
                     ) {
-                        displayItems.forEachIndexed { index, item ->
-                            val start = 0.18f + index * step
+                        displayItems.forEach { item ->
                             ActionMenuRow(
                                 item = item,
                                 height = rowHeight,
-                                progress = p,
-                                start = start,
                                 endInset = resolvedEndInset,
                                 reserveIconSpace = hasAnyIcon,
                                 onDismiss = { state.dismiss() },
@@ -332,6 +374,14 @@ fun LiquidGlassActionMenuOverlay(
                         }
                     }
                 }
+            }
+            // Block taps on fading controls, including the switch's own gesture handler.
+            if (!closed && (!state.expanded || frame.content < 0.6f)) {
+                Box(Modifier.matchParentSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                })
             }
         }
     }
@@ -341,13 +391,10 @@ fun LiquidGlassActionMenuOverlay(
 private fun ActionMenuRow(
     item: LiquidGlassActionMenuItem,
     height: Dp,
-    progress: Float,
-    start: Float,
     endInset: Dp,
     reserveIconSpace: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val opacity = 1f - smoothFadeOut(progress, start, start + 0.5f)
     val onClick: () -> Unit = when (item) {
         is LiquidGlassActionMenuItem.Action -> {
             {
@@ -364,11 +411,7 @@ private fun ActionMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = height)
-            .graphicsLayer {
-                alpha = opacity
-                translationY = -12.dp.toPx() * (1f - opacity)
-            }
-            .clickable(enabled = opacity > 0.6f, onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(start = LiquidGlassActionMenuDefaults.MenuHorizontalInset, end = endInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
