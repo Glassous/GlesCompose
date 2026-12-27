@@ -148,10 +148,11 @@ fun Modifier.glassSurface(
                 vibrancy()
             }
             blur(blurRadius.toPx())
-            // backdrop 的 lens 只接受圆角矩形类形状（CornerBasedShape / RoundedRectangularShape），
-            // 其它形状（如 RectangleShape）会直接抛 UnsupportedOperationException，
-            // 这里统一兜底为“仅模糊”，避免任何调用点因形状不被支持而崩溃。
-            if (canUseLens && shape() is CornerBasedShape) {
+            // 内置 lens 只接受圆角矩形。液滴过渡使用与裁剪轮廓一致的折射。
+            val surface = shape()
+            if (canUseLens && surface is ActionMenuShape) {
+                menuLens(surface, refractionHeight.toPx(), refractionAmount.toPx())
+            } else if (canUseLens && surface is CornerBasedShape) {
                 if (edgeSamplingMargin) {
                     // 先补足到「位移 + 折射高度」：lens() 内部会再收窄 refractionHeight，最终正好剩位移量
                     padding = (refractionAmount + refractionHeight).toPx()

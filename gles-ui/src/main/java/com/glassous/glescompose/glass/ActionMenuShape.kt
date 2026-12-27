@@ -41,7 +41,7 @@ private val rays = Array(192) {
     Offset(cos(angle).toFloat(), sin(angle).toFloat())
 }
 
-internal class ActionMenuShape(private val frame: MenuFrame, private val bounds: Rect) : Shape {
+internal class ActionMenuShape(val frame: MenuFrame, val bounds: Rect) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = Path()
         val center = frame.plate.intersect(frame.drop).center

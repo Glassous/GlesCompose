@@ -77,6 +77,7 @@ object LiquidGlassActionMenuDefaults {
     val SwitchGap: Dp = 18.dp
     val HorizontalMargin: Dp = 48.dp
     val BottomMargin: Dp = 12.dp
+    val MenuTopOffset: Dp = 6.dp
 }
 
 /**
@@ -224,7 +225,7 @@ fun LiquidGlassActionMenuOverlay(
         }
         val rawMenuHeight = rowHeight * displayItems.size +
             LiquidGlassActionMenuDefaults.MenuVerticalPadding * 2
-        val menuTop = (capsuleSize.height - 8.dp).coerceAtLeast(0.dp)
+        val menuTop = LiquidGlassActionMenuDefaults.MenuTopOffset
         val maxMenuHeight = (maxHeight - topPadding - menuTop - LiquidGlassActionMenuDefaults.BottomMargin)
             .coerceAtLeast(capsuleSize.height)
         val targetMenuHeight = minOf(rawMenuHeight, maxMenuHeight)
