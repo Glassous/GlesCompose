@@ -16,7 +16,7 @@ GlesCompose 是一套面向 Android Jetpack Compose 的共享 UI 组件库与演
 | 能力 | 包 / 入口 | 说明 |
 | --- | --- | --- |
 | 动效令牌与交互 | `motion` · `GlesMotion`、`pressClickable`、`rememberResettableSpring` | 统一时长、缓动、弹簧与共享边界形变规格，可逐帧重定向的弹簧值 |
-| 液态玻璃基础设施 | `glass` · `glassSurface`、`sheetInnerGlass`、`SheetGlassSurface`、`LiquidGlassSwitch`、`LiquidGlassSegmentedControl` | 基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 的采样与折射；API 30 或关闭开关时回退纯色表面；开关支持按压 / 拖拽形变；分段控件为左右切换滑块（玻璃轨道 + 透镜滑块、果冻拉伸与越界回弹） |
+| 液态玻璃基础设施 | `glass` · `glassSurface`、`sheetInnerGlass`、`SheetGlassSurface`、`LiquidGlassSwitch`、`LiquidGlassSlider`、`LiquidGlassSegmentedControl` | 基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 的采样与折射；API 30 或关闭开关时回退纯色表面；开关与滑块均支持自包含轨道折射与按压 / 拖拽形变（滑块另支持离散刻度与越界回弹）；分段控件为左右切换滑块 |
 | 聊天面板 | `panel` · `ChatProfileHeader`、`ChatPanelOverlay`、`rememberChatPanelMotion`、`chatPanelBackdrop` | 聊天页头像 / 液态玻璃昵称共享元素展开到面板顶栏；上滑把头部压缩并钉顶为全屏页面，下滑恢复大头像，继续下拉或系统返回触发预测性返回收起；面板打开时整页（含顶栏）轻微缩放、叠黑与渐进模糊；面板内容完全由插槽提供 |
 | Emoji 选择器 | `emoji` · `EmojiPicker` | 透明的 Unicode Emoji 网格，支持分类、最近使用和变体选择。通过 `onEmojiSelected` 返回完整的 Emoji 字符串，由宿主决定后续行为。 |
 | 悬浮 BottomSheet | `sheet` · `FloatingBottomSheet`、`FloatingBottomSheetHost`、`PeekableFloatingBottomSheet` | 拖拽停靠、半展开 / 全展开、常驻 Peek 形态、同心圆角、内部玻璃卡片 |
@@ -37,7 +37,7 @@ GlesCompose/
 │  └─ src/main/java/com/glassous/glescompose/
 │     ├─ dock/                # NavigationDock
 │     ├─ drawer/              # GaussianDrawer
-│     ├─ glass/               # GlassBackdrop、LiquidGlassSwitch、LiquidGlassSegmentedControl
+│     ├─ glass/               # GlassBackdrop、LiquidGlassSwitch、LiquidGlassSlider、LiquidGlassSegmentedControl
 │     ├─ layout/              # GlesInsets、InteractionModifiers
 │     ├─ motion/              # GlesMotion、ResettableSpring
 │     ├─ navigation/          # SecondarySharedTransition、SecondaryPageSurface、SecondaryPageHost

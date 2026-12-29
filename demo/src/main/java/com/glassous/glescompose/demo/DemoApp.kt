@@ -65,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,6 +105,7 @@ import com.glassous.glescompose.emoji.EmojiPicker
 import com.glassous.glescompose.glass.LiquidGlassActionMenuItem
 import com.glassous.glescompose.glass.LiquidGlassActionMenuOverlay
 import com.glassous.glescompose.glass.LiquidGlassSegmentedControl
+import com.glassous.glescompose.glass.LiquidGlassSlider
 import com.glassous.glescompose.glass.LiquidGlassSwitch
 import com.glassous.glescompose.glass.rememberLiquidGlassActionMenuState
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
@@ -758,6 +760,70 @@ private fun ComponentsTab(
                                     .padding(top = 10.dp),
                             )
                         }
+                    }
+                }
+            }
+            item {
+                var demoSliderValue by rememberSaveable { mutableFloatStateOf(1.0f) }
+                var demoDiscreteValue by rememberSaveable { mutableFloatStateOf(2f) }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "液态玻璃滑块",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${(demoSliderValue * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Text(
+                            text = "按住并拖动滑块，胶囊会扩大并实时折射下方轨道分界线，支持越界回弹",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LiquidGlassSlider(
+                            value = demoSliderValue,
+                            onValueChange = { demoSliderValue = it },
+                            valueRange = 0.75f..1.5f,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "步进刻度示例",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${demoDiscreteValue.roundToInt()} / 4",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        LiquidGlassSlider(
+                            value = demoDiscreteValue,
+                            onValueChange = { demoDiscreteValue = it },
+                            valueRange = 0f..4f,
+                            steps = 3,
+                        )
                     }
                 }
             }
