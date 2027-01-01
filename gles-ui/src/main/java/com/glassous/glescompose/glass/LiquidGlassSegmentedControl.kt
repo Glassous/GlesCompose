@@ -2,6 +2,7 @@ package com.glassous.glescompose.glass
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +50,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.glassous.glescompose.motion.DockSpringSpec
+import com.glassous.glescompose.motion.lensLength
+import com.glassous.glescompose.motion.lensThickness
+import com.glassous.glescompose.motion.rememberLensStretch
 import com.glassous.glescompose.motion.rememberResettableSpring
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -56,8 +60,6 @@ import kotlin.math.roundToInt
 private val SegmentPill = RoundedCornerShape(50)
 
 private object SegmentedLensDefaults {
-    const val JellySpeed = 8f
-    const val JellyStretch = 0.25f
     const val OverDrag = 0.35f
     const val PullLimitRatio = 7f / 32f
     const val PullStretch = 0.5f
@@ -202,13 +204,15 @@ private fun <T> GlassSegmentedControl(
 
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val lens = rememberResettableSpring(selectedIndex.toFloat())
+    val deformation = rememberLensStretch(lens)
     val stretch = rememberResettableSpring(0f)
     val pressedIndex = remember { mutableStateListOf<Int?>(null) }
     val lift by animateFloatAsState(
         if (android.os.Build.VERSION.SDK_INT >= 33 && pressedIndex[0] != null) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.49f, stiffness = 570f),
         label = "segmentLift",
     )
-    val growth = with(density) { 10.dp.toPx() } * lift
+    val growth = with(density) { 10.dp.toPx() }
 
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOptions by rememberUpdatedState(options)
@@ -233,10 +237,9 @@ private fun <T> GlassSegmentedControl(
             }
             .pressedLens(lift) { size ->
                 val slot = (size.width - 2 * insetPx) / options.size
-                val jelly = (abs(lens.velocity) / SegmentedLensDefaults.JellySpeed)
-                    .coerceAtMost(1f) * SegmentedLensDefaults.JellyStretch
-                val width = (slot + growth * 2) * (1f + jelly)
-                val height = (size.height - 2 * insetPx + growth * 2) * (1f - jelly / 2)
+                val jelly = deformation.value
+                val width = lensLength(slot, growth, lift, jelly)
+                val height = lensThickness(size.height - 2 * insetPx, growth, lift, jelly)
                 val x = insetPx + (lens.value + 0.5f) * slot
                 Rect(x - width / 2, (size.height - height) / 2, x + width / 2, (size.height + height) / 2)
             }
@@ -372,10 +375,9 @@ private fun <T> GlassSegmentedControl(
                     .layout { measurable, constraints ->
                         val slotWidthPx = constraints.maxWidth.toFloat() / options.size.coerceAtLeast(1)
                         val heightPx = constraints.maxHeight.toFloat()
-                        val jelly = (abs(lens.velocity) / SegmentedLensDefaults.JellySpeed)
-                            .coerceAtMost(1f) * SegmentedLensDefaults.JellyStretch
-                        val width = slotWidthPx * (1f + jelly)
-                        val height = heightPx * (1f - jelly / 2f)
+                        val jelly = deformation.value
+                        val width = lensLength(slotWidthPx, growth, lift, jelly)
+                        val height = lensThickness(heightPx, growth, lift, jelly)
                         val left = (lens.value + 0.5f) * slotWidthPx - width / 2f
                         val top = (heightPx - height) / 2f
                         val placeable = measurable.measure(
@@ -388,7 +390,7 @@ private fun <T> GlassSegmentedControl(
                             placeable.placeRelative(left.roundToInt(), top.roundToInt())
                         }
                     }
-                    .graphicsLayer { alpha = 1f - lift }
+                    .graphicsLayer { alpha = 1f - lift.coerceIn(0f, 1f) }
                     .glassSurface(
                         backdrop = backdrop,
                         shape = { SegmentPill },
@@ -430,10 +432,9 @@ private fun <T> GlassSegmentedControl(
                                 return@drawWithContent
                             }
                             val position = lens.value - index
-                            val jelly = (abs(lens.velocity) / SegmentedLensDefaults.JellySpeed)
-                                .coerceAtMost(1f) * SegmentedLensDefaults.JellyStretch
-                            val lensWidth = (width + growth * 2) * (1f + jelly)
-                            val lensHeight = (height + growth * 2) * (1f - jelly / 2f)
+                            val jelly = deformation.value
+                            val lensWidth = lensLength(width, growth, lift, jelly)
+                            val lensHeight = lensThickness(height, growth, lift, jelly)
                             val lensLeft = (position + 0.5f) * width - lensWidth / 2f
                             val lensTop = (height - lensHeight) / 2f
 

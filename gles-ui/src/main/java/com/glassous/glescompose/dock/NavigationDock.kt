@@ -118,6 +118,11 @@ import com.glassous.glescompose.glass.glassSurface
 import com.glassous.glescompose.glass.pressedLens
 import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.glescompose.motion.DockSpringSpec
+import com.glassous.glescompose.motion.lensLength
+import com.glassous.glescompose.motion.lensThickness
+import com.glassous.glescompose.motion.rememberLensStretch
+import com.glassous.glescompose.motion.LensLiftSpring
+import com.glassous.glescompose.motion.LensReleaseSpring
 import com.glassous.glescompose.motion.GlesMotion
 import com.glassous.glescompose.motion.ResettableSpring
 import com.glassous.glescompose.motion.rememberResettableSpring
@@ -570,6 +575,7 @@ fun NavigationDock(
     }
 
     val lens = rememberResettableSpring(selectedIndex.toFloat())
+    val deformation = rememberLensStretch(lens)
     val lift = rememberResettableSpring(0f)
     val swell = rememberResettableSpring(0f)
     val stretch = rememberResettableSpring(0f)
@@ -706,9 +712,9 @@ fun NavigationDock(
                     val width = size.width - 2 * barPaddingPx
                     val height = size.height - 2 * barPaddingPx
                     val rect = if (vertical) {
-                        lensRectVertical(lens.value, lens.velocity, lift.value, height / destinations.size, width, lensGrowthPx)
+                        lensRectVertical(lens.value, deformation.value, lift.value, height / destinations.size, width, lensGrowthPx)
                     } else {
-                        lensRect(lens.value, lens.velocity, lift.value, width / destinations.size, height, lensGrowthPx)
+                        lensRect(lens.value, deformation.value, lift.value, width / destinations.size, height, lensGrowthPx)
                     }
                     val x = rect.left + barPaddingPx
                     val y = rect.top + barPaddingPx
@@ -742,7 +748,7 @@ fun NavigationDock(
                         val index = pressedIndex ?: return
                         pressedIndex = null
                         dragging = false
-                        lift.springTo(0f, NavigationDockDefaults.SettleSpring)
+                        lift.springTo(0f, LensReleaseSpring)
                         swell.springTo(0f, NavigationDockDefaults.SettleSpring)
                         stretch.springTo(0f, NavigationDockDefaults.SettleSpring)
                         if (!commit) {
@@ -770,7 +776,7 @@ fun NavigationDock(
                             val pressIndex = indexAt(positionAt(downAlong, barLength))
                             pressedIndex = pressIndex
                             dragging = false
-                            lift.springTo(1f, NavigationDockDefaults.LiftSpring)
+                            lift.springTo(1f, LensLiftSpring)
                             swell.springTo(1f, NavigationDockDefaults.LiftSpring)
                             lens.springTo(pressIndex.toFloat(), NavigationDockDefaults.SettleSpring)
 
@@ -852,7 +858,7 @@ fun NavigationDock(
                                         collapseDrag = true
                                         pressedIndex = null
                                         dragging = false
-                                        lift.springTo(0f, NavigationDockDefaults.SettleSpring)
+                                        lift.springTo(0f, LensReleaseSpring)
                                         swell.springTo(0f, NavigationDockDefaults.SettleSpring)
                                         stretch.springTo(0f, NavigationDockDefaults.SettleSpring)
                                         lens.springTo(
@@ -961,7 +967,7 @@ fun NavigationDock(
                 ).copy(alpha = 0.55f)
                 Box(
                     modifier = Modifier
-                        .lensRectPlacement(lens, lift, extentPx, lensGrowthPx, vertical)
+                        .lensRectPlacement(lens, lift, deformation, extentPx, lensGrowthPx, vertical)
                         .graphicsLayer { alpha = if (liquidGlassEnabled && android.os.Build.VERSION.SDK_INT >= 33) 1f - liftFraction else 1f }
                         .glassSurface(
                             backdrop = rootBackdrop,
@@ -987,6 +993,7 @@ fun NavigationDock(
                                 selected = index == selectedIndex,
                                 lens = lens,
                                 lift = lift,
+                                deformation = deformation,
                                 collapse = collapse,
                                 lensGrowthPx = lensGrowthPx,
                                 contentColor = contentColor,
@@ -1006,6 +1013,7 @@ fun NavigationDock(
                                 selected = index == selectedIndex,
                                 lens = lens,
                                 lift = lift,
+                                deformation = deformation,
                                 collapse = collapse,
                                 lensGrowthPx = lensGrowthPx,
                                 contentColor = contentColor,
@@ -1327,6 +1335,7 @@ private fun DockItem(
     selected: Boolean,
     lens: ResettableSpring,
     lift: ResettableSpring,
+    deformation: ResettableSpring,
     collapse: ResettableSpring,
     lensGrowthPx: Float,
     contentColor: Color,
@@ -1358,7 +1367,7 @@ private fun DockItem(
                 val rect = if (vertical) {
                     lensRectVertical(
                         position = position,
-                        velocity = lens.velocity,
+                        jelly = deformation.value,
                         liftValue = lift.value,
                         extentPx = height,
                         widthPx = width,
@@ -1367,7 +1376,7 @@ private fun DockItem(
                 } else {
                     lensRect(
                         position = position,
-                        velocity = lens.velocity,
+                        jelly = deformation.value,
                         liftValue = lift.value,
                         extentPx = width,
                         heightPx = height,
@@ -1530,17 +1539,14 @@ private class LensRect(
 /** 由位置、速度（果冻拉伸）与抬起量（按压膨胀）推导横排 lens 的实时矩形。 */
 private fun lensRect(
     position: Float,
-    velocity: Float,
+    jelly: Float,
     liftValue: Float,
     extentPx: Float,
     heightPx: Float,
     lensGrowthPx: Float,
 ): LensRect {
-    val jelly = (abs(velocity) / NavigationDockDefaults.JellySpeed)
-        .coerceAtMost(1f) * NavigationDockDefaults.JellyStretch
-    val growth = lensGrowthPx * 2f * liftValue.coerceIn(0f, 1f)
-    val width = (extentPx + growth) * (1f + jelly)
-    val height = (heightPx + growth) * (1f - jelly / 2f)
+    val width = lensLength(extentPx, lensGrowthPx, liftValue, jelly)
+    val height = lensThickness(heightPx, lensGrowthPx, liftValue, jelly)
     return LensRect(
         left = (position + 0.5f) * extentPx - width / 2f,
         top = (heightPx - height) / 2f,
@@ -1552,17 +1558,14 @@ private fun lensRect(
 /** 由位置、速度与抬起量推导竖排 lens 的实时矩形：沿 Y 轴移动 / 拉伸。 */
 private fun lensRectVertical(
     position: Float,
-    velocity: Float,
+    jelly: Float,
     liftValue: Float,
     extentPx: Float,
     widthPx: Float,
     lensGrowthPx: Float,
 ): LensRect {
-    val jelly = (abs(velocity) / NavigationDockDefaults.JellySpeed)
-        .coerceAtMost(1f) * NavigationDockDefaults.JellyStretch
-    val growth = lensGrowthPx * 2f * liftValue.coerceIn(0f, 1f)
-    val height = (extentPx + growth) * (1f + jelly)
-    val width = (widthPx + growth) * (1f - jelly / 2f)
+    val height = lensLength(extentPx, lensGrowthPx, liftValue, jelly)
+    val width = lensThickness(widthPx, lensGrowthPx, liftValue, jelly)
     return LensRect(
         left = (widthPx - width) / 2f,
         top = (position + 0.5f) * extentPx - height / 2f,
@@ -1575,6 +1578,7 @@ private fun lensRectVertical(
 private fun Modifier.lensRectPlacement(
     lens: ResettableSpring,
     lift: ResettableSpring,
+    deformation: ResettableSpring,
     extentPx: Float,
     lensGrowthPx: Float,
     vertical: Boolean,
@@ -1582,7 +1586,7 @@ private fun Modifier.lensRectPlacement(
     val rect = if (vertical) {
         lensRectVertical(
             position = lens.value,
-            velocity = lens.velocity,
+            jelly = deformation.value,
             liftValue = lift.value,
             extentPx = extentPx,
             widthPx = constraints.maxWidth.toFloat(),
@@ -1591,7 +1595,7 @@ private fun Modifier.lensRectPlacement(
     } else {
         lensRect(
             position = lens.value,
-            velocity = lens.velocity,
+            jelly = deformation.value,
             liftValue = lift.value,
             extentPx = extentPx,
             heightPx = constraints.maxHeight.toFloat(),

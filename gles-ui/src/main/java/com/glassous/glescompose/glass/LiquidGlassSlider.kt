@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -64,8 +65,8 @@ private object LiquidGlassSliderDefaults {
     val TrackHeight = 6.dp
     val ThumbWidthRest = 38.dp
     val ThumbHeightRest = 24.dp
-    val ThumbWidthPressed = 48.dp
-    val ThumbHeightPressed = 32.dp
+    val ThumbWidthPressed = 60.dp
+    val ThumbHeightPressed = 38.dp
     val TickSize = 3.dp
     val DarkActiveIndigo = Color(0xFF6366F1)
 
@@ -182,7 +183,7 @@ fun LiquidGlassSlider(
 
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed && enabled) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 540f),
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = 540f),
         label = "sliderPress",
     )
 
@@ -383,6 +384,10 @@ fun LiquidGlassSlider(
                     if (size.width > 0f) {
                         scaleX = 1f + abs(pull) / size.width * LiquidGlassSliderDefaults.PullStretch
                     }
+                }
+                .pressedLens(if (canUseLens) pressProgress else 0f, LensProfile.Slider) { size ->
+                    val top = (size.height - thumbHeightPx) / 2f
+                    Rect(thumbCenterX - thumbWidthPx / 2f, top, thumbCenterX + thumbWidthPx / 2f, top + thumbHeightPx)
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -464,6 +469,9 @@ fun LiquidGlassSlider(
                     .align(Alignment.TopStart)
                     .offset { IntOffset(x = thumbOffsetX, y = thumbOffsetY) }
                     .requiredSize(width = thumbWidth, height = thumbHeight)
+                    .graphicsLayer {
+                        alpha = if (canUseLens) 1f - pressProgress.coerceIn(0f, 1f) else 1f
+                    }
                     .shadow(
                         elevation = thumbElevation,
                         shape = CircleShape,

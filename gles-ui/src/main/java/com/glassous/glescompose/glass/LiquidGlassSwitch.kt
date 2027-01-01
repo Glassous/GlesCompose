@@ -65,9 +65,9 @@ private object LiquidGlassSwitchDefaults {
     val TrackHeight = 30.dp
     val TrackPadding = 2.dp
     val ThumbHeight = 26.dp
-    val ThumbHeightPressed = 32.dp
+    val ThumbHeightPressed = 42.dp
     val ThumbWidthRest = 27.dp
-    val ThumbWidthPressed = 36.dp
+    val ThumbWidthPressed = 60.dp
     val DarkCheckedIndigo = Color(0xFF6366F1)
 }
 
@@ -113,7 +113,7 @@ fun LiquidGlassSwitch(
 
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed && enabled) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 550f),
+        animationSpec = spring(dampingRatio = 0.59f, stiffness = 540f),
         label = "switchPress",
     )
 
@@ -248,7 +248,7 @@ fun LiquidGlassSwitch(
                     width = LiquidGlassSwitchDefaults.TrackWidth,
                     height = LiquidGlassSwitchDefaults.TrackHeight,
                 )
-                .pressedLens(if (canUseLens) pressProgress else 0f) {
+                .pressedLens(if (canUseLens) pressProgress else 0f, LensProfile.Switch) {
                     Rect(thumbOffsetX.toFloat(), thumbOffsetY.toFloat(),
                         thumbOffsetX + thumbWidthPx, thumbOffsetY + thumbHeightPx)
                 },
@@ -280,7 +280,13 @@ fun LiquidGlassSwitch(
             )
 
             val thumbModifier = Modifier
-                .offset { IntOffset(x = thumbOffsetX, y = thumbOffsetY) }
+                .offset {
+                    // requiredSize centers overflow inside the constrained placeable.
+                    IntOffset(
+                        thumbOffsetX + ((thumbWidthPx - trackWidthPx).coerceAtLeast(0f) / 2f).roundToInt(),
+                        thumbOffsetY + ((thumbHeightPx - trackHeightPx).coerceAtLeast(0f) / 2f).roundToInt(),
+                    )
+                }
                 .requiredSize(
                     width = thumbWidth,
                     height = thumbHeight,
