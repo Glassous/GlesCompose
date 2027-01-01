@@ -1,6 +1,5 @@
 package com.glassous.glescompose.dialog
 
-import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
@@ -23,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -31,6 +31,28 @@ import com.glassous.glescompose.glass.LensProfile
 import com.glassous.glescompose.glass.LocalLiquidGlassEnabled
 import com.glassous.glescompose.glass.glassSurface
 import com.glassous.glescompose.glass.pressedLens
+
+@Composable
+internal fun Modifier.dialogGlassEdge(shape: Shape, enabled: Boolean, lift: Float = 0f): Modifier {
+    val edge = remember {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.58f),
+            0.34f to Color.White.copy(alpha = 0.15f),
+            0.70f to Color.Black.copy(alpha = 0.17f),
+            1f to Color.White.copy(alpha = 0.38f),
+        )
+    }
+    return clip(shape)
+        .border(1.dp, edge, shape)
+        .pressedLens(
+            strength = if (enabled) 0.68f + 0.32f * lift else 0f,
+            profile = LensProfile.Dialog,
+            dialogShape = shape,
+        ) { Rect(Offset.Zero, it) }
+}
+
+internal val DialogRefractionHeight = 8.dp
+internal val DialogRefractionAmount = 12.dp
 
 private val LocalInsideDialogAction = compositionLocalOf { false }
 
@@ -49,21 +71,12 @@ fun LiquidGlassDialogAction(
     }
     val backdrop = LocalDialogActionBackdrop.current
     val enabled = LocalLiquidGlassEnabled.current
-    val useLens = enabled && Build.VERSION.SDK_INT >= 33
     var pressed by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(
         if (pressed) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 620f),
         label = "dialogAction",
     )
-    val edge = remember {
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.58f),
-            0.34f to Color.White.copy(alpha = 0.15f),
-            0.70f to Color.Black.copy(alpha = 0.17f),
-            1f to Color.White.copy(alpha = 0.38f),
-        )
-    }
     Box(
         modifier = modifier
             .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
@@ -88,11 +101,7 @@ fun LiquidGlassDialogAction(
                 scaleX = 1f + 0.035f * lift
                 scaleY = 1f + 0.055f * lift
             }
-            .clip(CircleShape)
-            .border(1.dp, edge, CircleShape)
-            .pressedLens(if (useLens) 0.68f + 0.32f * lift else 0f, LensProfile.Dialog) {
-                Rect(Offset.Zero, it)
-            },
+            .dialogGlassEdge(CircleShape, enabled, lift),
         contentAlignment = Alignment.Center,
     ) {
         // Only the dialog surface is exported, never its children. This avoids
@@ -103,8 +112,8 @@ fun LiquidGlassDialogAction(
                 shape = { CircleShape },
                 tintColor = Color.Transparent,
                 blurRadius = 1.dp,
-                refractionHeight = 8.dp,
-                refractionAmount = 12.dp,
+                refractionHeight = DialogRefractionHeight,
+                refractionAmount = DialogRefractionAmount,
                 edgeSamplingMargin = true,
                 liquidGlassEnabled = enabled,
             )

@@ -13,7 +13,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
@@ -38,6 +40,7 @@ internal fun Modifier.pressedLens(
     profile: LensProfile = LensProfile.Label,
     backdrop: Backdrop? = null,
     adjacent: Backdrop? = null,
+    dialogShape: Shape? = null,
     bounds: (Size) -> Rect,
 ): Modifier {
     if (Build.VERSION.SDK_INT < 33) return this
@@ -60,7 +63,23 @@ internal fun Modifier.pressedLens(
         val padX = ceil(maxOf(0f, -rect.left, rect.right - size.width)).toInt() + margin
         val padY = ceil(maxOf(0f, -rect.top, rect.bottom - size.height)).toInt() + margin
         val centerX = if (layoutDirection == LayoutDirection.Rtl) size.width - rect.center.x else rect.center.x
+        val outline = dialogShape?.createOutline(size, layoutDirection, this)
+        if (outline is Outline.Generic) {
+            // An arbitrary path has no rounded-rectangle distance field.
+            drawContent()
+            return@drawWithContent
+        }
         val effect = shader.value
+        if (profile == LensProfile.Dialog) {
+            val corners = (outline as? Outline.Rounded)?.roundRect
+            effect.setFloatUniform(
+                "radii",
+                corners?.topLeftCornerRadius?.x ?: 0f,
+                corners?.topRightCornerRadius?.x ?: 0f,
+                corners?.bottomLeftCornerRadius?.x ?: 0f,
+                corners?.bottomRightCornerRadius?.x ?: 0f,
+            )
+        }
         effect.setFloatUniform("center", centerX + padX, rect.center.y + padY)
         val activeProfile = if (profile == LensProfile.Dock && coords == null) LensProfile.Label else profile
         effect.setIntUniform("profile", activeProfile.shaderId)
@@ -112,16 +131,30 @@ uniform shader source;
 uniform int profile;
 uniform float2 center;
 uniform float2 extent;
+uniform float4 radii;
 uniform float power;
 uniform float px;
 
 half4 main(float2 p) {
     float radius = max(1.0, min(extent.x, extent.y));
     float2 q = p - center;
+    // The same optical band follows either a pill or the dialog's actual
+    // rounded corners. Preserve the straight stretches on large cards.
+    if (profile == 4) {
+        float2 row = q.y < 0.0 ? radii.xy : radii.zw;
+        radius = min(radius, q.x < 0.0 ? row.x : row.y);
+    }
     float2 axis = max(extent - radius, float2(0.0));
     float2 v = q - clamp(q, -axis, axis);
     float dist = length(v);
     float inside = radius - dist;
+    if (profile == 4 && dist < 0.001) {
+        float2 gap = extent - abs(q);
+        inside = min(gap.x, gap.y);
+        v = gap.x < gap.y ? float2(sign(q.x), 0.0) : float2(0.0, sign(q.y));
+        dist = 1.0;
+    }
+    if (profile == 4) radius = min(extent.x, extent.y);
     half4 base = source.eval(p);
     if (inside < -px || (profile == 0 && inside > 0.52 * radius)) return base;
     float2 normal = v / max(dist, 0.001);

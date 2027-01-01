@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -214,9 +213,6 @@ private fun LiquidGlassDialogOverlay(
     } else {
         containerColor.copy(alpha = if (isDark) 0.76f else 0.80f)
     }
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(
-        alpha = if (isDark) 0.52f else 0.36f
-    )
     val scrimColor = LiquidGlassDialogDefaults.scrimColor
     val density = LocalDensity.current
     val maxWidth = LiquidGlassDialogDefaults.MaxWidth
@@ -309,24 +305,30 @@ private fun LiquidGlassDialogOverlay(
                         this.shape = shape
                         clip = true
                     }
-                    .glassSurface(
-                        backdrop = backdrop,
-                        shape = { shape },
-                        tintColor = translucentContainerColor,
-                        blurRadius = 26.dp,
-                        refractionHeight = 18.dp,
-                        refractionAmount = 22.dp,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        exportedBackdrop = exportedBackdrop,
-                        depthEffect = true,
-                    )
-                    .border(1.dp, outlineColor, shape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
                     )
             ) {
+                // Refract only the glass layer, leaving scrolling content and
+                // the button lenses independent from the outer bevel.
+                Box(
+                    Modifier.matchParentSize()
+                        .dialogGlassEdge(shape, liquidGlassEnabled)
+                        .glassSurface(
+                            backdrop = backdrop,
+                            shape = { shape },
+                            tintColor = translucentContainerColor,
+                            blurRadius = 26.dp,
+                            refractionHeight = DialogRefractionHeight,
+                            refractionAmount = DialogRefractionAmount,
+                            edgeSamplingMargin = true,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            exportedBackdrop = exportedBackdrop,
+                            depthEffect = true,
+                        )
+                )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = shape,
@@ -376,7 +378,7 @@ fun LiquidGlassDialog(
             ),
         ) {
             Surface(
-                modifier = modifier,
+                modifier = modifier.dialogGlassEdge(shape, LocalLiquidGlassEnabled.current),
                 shape = shape,
                 color = containerColor,
                 contentColor = contentColor,

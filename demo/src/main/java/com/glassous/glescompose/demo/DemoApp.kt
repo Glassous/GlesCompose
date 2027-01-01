@@ -702,7 +702,6 @@ private fun ComponentsTab(
                 }
             } else {
                 val bottomClearance = LocalBottomContentInset.current
-                val sheetColor = FloatingBottomSheetDefaults.containerColor
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -729,14 +728,17 @@ private fun ComponentsTab(
                             }
                         }
                     }
-                    TopEdgeFeather(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(handleTopInset + 12.dp),
-                        color = sheetColor, maxAlpha = 0.70f,
-                    )
-                    BottomEdgeFeather(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomClearance + 16.dp),
-                        color = sheetColor, maxAlpha = 0.60f,
-                    )
+                    if (tall) {
+                        val sheetColor = FloatingBottomSheetDefaults.containerColor
+                        TopEdgeFeather(
+                            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(handleTopInset + 12.dp),
+                            color = sheetColor, maxAlpha = 0.70f,
+                        )
+                        BottomEdgeFeather(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomClearance + 16.dp),
+                            color = sheetColor, maxAlpha = 0.60f,
+                        )
+                    }
                 }
             }
         }
