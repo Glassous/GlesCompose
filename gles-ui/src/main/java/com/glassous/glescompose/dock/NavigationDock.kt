@@ -115,6 +115,7 @@ import com.glassous.glescompose.glass.LocalRootBackdrop
 import com.glassous.glescompose.glass.dockGlass
 import com.glassous.glescompose.glass.dockGlassTint
 import com.glassous.glescompose.glass.glassSurface
+import com.glassous.glescompose.glass.pressedLens
 import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.glescompose.motion.DockSpringSpec
 import com.glassous.glescompose.motion.GlesMotion
@@ -701,6 +702,18 @@ fun NavigationDock(
                 .onGloballyPositioned { coordinates ->
                     dockTopInWindow[0] = coordinates.positionInWindow().y
                 }
+                .pressedLens(if (liquidGlassEnabled) lift.value else 0f) { size ->
+                    val width = size.width - 2 * barPaddingPx
+                    val height = size.height - 2 * barPaddingPx
+                    val rect = if (vertical) {
+                        lensRectVertical(lens.value, lens.velocity, lift.value, height / destinations.size, width, lensGrowthPx)
+                    } else {
+                        lensRect(lens.value, lens.velocity, lift.value, width / destinations.size, height, lensGrowthPx)
+                    }
+                    val x = rect.left + barPaddingPx
+                    val y = rect.top + barPaddingPx
+                    Rect(x, y, x + rect.width, y + rect.height)
+                }
                 .pointerInput(destinations.size, vertical) {
                     val count = destinations.size
                     val lastIndex = count - 1
@@ -949,6 +962,7 @@ fun NavigationDock(
                 Box(
                     modifier = Modifier
                         .lensRectPlacement(lens, lift, extentPx, lensGrowthPx, vertical)
+                        .graphicsLayer { alpha = if (liquidGlassEnabled && android.os.Build.VERSION.SDK_INT >= 33) 1f - liftFraction else 1f }
                         .glassSurface(
                             backdrop = rootBackdrop,
                             shape = { CircleShape },

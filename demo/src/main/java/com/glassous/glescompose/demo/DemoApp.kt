@@ -128,6 +128,7 @@ import com.glassous.glescompose.panel.ChatProfileHeader
 import com.glassous.glescompose.panel.chatPanelBackdrop
 import com.glassous.glescompose.panel.rememberChatPanelMotion
 import com.glassous.glescompose.sheet.FloatingBottomSheet
+import com.glassous.glescompose.sheet.FloatingBottomSheetDefaults
 import com.glassous.glescompose.sheet.FloatingBottomSheetHost
 import com.glassous.glescompose.sheet.LocalFloatingBottomSheetHost
 import com.glassous.glescompose.sheet.FloatingBottomSheetScope
@@ -677,6 +678,42 @@ private fun ComponentsTab(
     val topInset = LocalTopContentInset.current
     val bottomInset = LocalBottomContentInset.current
     val solidBackdrop = rememberSolidColorBackdrop(MaterialTheme.colorScheme.background)
+    var sheetSample by rememberSaveable { mutableStateOf<String?>(null) }
+    sheetSample?.let { sample ->
+        val tall = sample == "贴顶"
+        val short = sample == "短面板"
+        FloatingBottomSheet(
+            onDismissRequest = { sheetSample = null },
+            sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = tall),
+            dragHandle = if (short) null else ({ FloatingBottomSheetDefaults.DragHandle() }),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(top = handleTopInset)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    if (short) "从顶部空白处上拉" else if (tall) "已完全展开" else "上拉手柄完全展开",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                if (short) {
+                    Text("此面板隐藏了手柄。向上拖动顶部，观察背景、底边和两侧间距的变化。")
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(30) { index ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("第 ${index + 1} 项 · 在这里滑动列表", Modifier.padding(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -694,6 +731,16 @@ private fun ComponentsTab(
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                 )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("短面板", "可滚动", "贴顶").forEach { sample ->
+                        FilledTonalButton(
+                            onClick = { sheetSample = sample },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(sample) }
+                    }
+                }
             }
             item {
                 Button(
@@ -746,10 +793,19 @@ private fun ComponentsTab(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = "左右拖动或点击切换，液态玻璃轨道与透镜支持果冻拉伸与越界回弹",
+                            text = "按住并慢慢拖动，观察文字经过透镜边缘时的折射。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        var sampleChecked by rememberSaveable { mutableStateOf(true) }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("按住开关查看轨道折射")
+                            LiquidGlassSwitch(checked = sampleChecked, onCheckedChange = { sampleChecked = it })
+                        }
                         CompositionLocalProvider(LocalPageContentBackdrop provides solidBackdrop) {
                             LiquidGlassSegmentedControl(
                                 options = DemoThemeMode.entries.map { it to it.label },

@@ -8,6 +8,7 @@ import com.glassous.glescompose.sheet.FloatingSheetSettleDecision
 import com.glassous.glescompose.sheet.FloatingSheetValue
 import com.glassous.glescompose.sheet.resolveFloatingSheetSettleDecision
 import com.glassous.glescompose.sheet.shouldSettleFloatingSheetDrag
+import com.glassous.glescompose.sheet.sheetStartsAtTop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,6 +16,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingBottomSheetSettleTest {
+    @Test
+    fun `only a measured sheet at the safe limit skips the floating state`() {
+        assertFalse(sheetStartsAtTop(0f, 0f))
+        assertFalse(sheetStartsAtTop(280f, 1800f))
+        assertFalse(sheetStartsAtTop(1260f, 1800f))
+        assertTrue(sheetStartsAtTop(1799.5f, 1800f))
+        assertTrue(sheetStartsAtTop(1800f, 1800f))
+    }
+
     private val expandSpanPx = 400f
     private val dismissFlingThreshold = 1500f
     private val expandFlingThreshold = -1320f

@@ -29,6 +29,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -245,7 +247,11 @@ fun LiquidGlassSwitch(
                 .size(
                     width = LiquidGlassSwitchDefaults.TrackWidth,
                     height = LiquidGlassSwitchDefaults.TrackHeight,
-                ),
+                )
+                .pressedLens(if (canUseLens) pressProgress else 0f) {
+                    Rect(thumbOffsetX.toFloat(), thumbOffsetY.toFloat(),
+                        thumbOffsetX + thumbWidthPx, thumbOffsetY + thumbHeightPx)
+                },
             contentAlignment = Alignment.TopStart,
         ) {
             // ① 轨道层：独立兄弟节点，向 trackBackdrop 导出渲染结果供滑块采样
@@ -279,6 +285,7 @@ fun LiquidGlassSwitch(
                     width = thumbWidth,
                     height = thumbHeight,
                 )
+                .graphicsLayer { alpha = if (canUseLens) 1f - pressProgress.coerceIn(0f, 1f) else 1f }
                 .shadow(
                     elevation = thumbElevation,
                     shape = CircleShape,

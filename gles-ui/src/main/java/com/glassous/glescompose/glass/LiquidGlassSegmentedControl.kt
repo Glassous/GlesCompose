@@ -1,6 +1,8 @@
 package com.glassous.glescompose.glass
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,9 +74,9 @@ private fun segmentedRubberBand(overshoot: Float, limit: Float): Float {
  * 液态玻璃左右切换滑块（分段控件）：胶囊轨道 + 可按住拖动 / 点击的玻璃透镜选中块。
  *
  * 移植自 BetterHRBUST 的主题模式切换器：
- * - 轨道与透镜各自独立采样 [LocalPageContentBackdrop]，均不嵌套玻璃，避免二次模糊发灰；
+ * - 静止时采样 [LocalPageContentBackdrop]，按压时直接折射合成后的轨道和文字；
  * - 物理手感与底部导航坞一致（弹簧追踪 / 回弹、快速滑动速度预测、果冻拉伸、越界橡皮筋、
- *   触感反馈与文字逐像素染色），按压 / 拖动时不放大；
+ *   触感反馈与文字逐像素染色），按压 / 拖动时扩大透明透镜；
  * - 液态玻璃不可用（关闭 [LocalLiquidGlassEnabled] 或 API 30、未提供采样源）时自动回退为
  *   实心材质分段控件。
  *
@@ -201,7 +203,12 @@ private fun <T> GlassSegmentedControl(
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val lens = rememberResettableSpring(selectedIndex.toFloat())
     val stretch = rememberResettableSpring(0f)
-    var pressedIndex = remember { mutableListOf<Int?>(null) }
+    val pressedIndex = remember { mutableStateListOf<Int?>(null) }
+    val lift by animateFloatAsState(
+        if (android.os.Build.VERSION.SDK_INT >= 33 && pressedIndex[0] != null) 1f else 0f,
+        label = "segmentLift",
+    )
+    val growth = with(density) { 10.dp.toPx() } * lift
 
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOptions by rememberUpdatedState(options)
@@ -223,6 +230,15 @@ private fun <T> GlassSegmentedControl(
                 val pull = stretch.value
                 scaleX = 1f + abs(pull) / size.width * SegmentedLensDefaults.PullStretch
                 translationX = pull
+            }
+            .pressedLens(lift) { size ->
+                val slot = (size.width - 2 * insetPx) / options.size
+                val jelly = (abs(lens.velocity) / SegmentedLensDefaults.JellySpeed)
+                    .coerceAtMost(1f) * SegmentedLensDefaults.JellyStretch
+                val width = (slot + growth * 2) * (1f + jelly)
+                val height = (size.height - 2 * insetPx + growth * 2) * (1f - jelly / 2)
+                val x = insetPx + (lens.value + 0.5f) * slot
+                Rect(x - width / 2, (size.height - height) / 2, x + width / 2, (size.height + height) / 2)
             }
             .pointerInput(options.size) {
                 val count = options.size
@@ -349,7 +365,7 @@ private fun <T> GlassSegmentedControl(
                     chromaticAberration = false,
                 ),
         )
-        // ② 玻璃透镜（独立层级，跟随弹簧位置与速度果冻形变，不放大）
+        // ② 玻璃透镜（独立层级，跟随弹簧位置与速度果冻形变，按压时淡出填充）
         Box(modifier = Modifier.matchParentSize().padding(inset)) {
             Box(
                 modifier = Modifier
@@ -372,6 +388,7 @@ private fun <T> GlassSegmentedControl(
                             placeable.placeRelative(left.roundToInt(), top.roundToInt())
                         }
                     }
+                    .graphicsLayer { alpha = 1f - lift }
                     .glassSurface(
                         backdrop = backdrop,
                         shape = { SegmentPill },
@@ -415,8 +432,8 @@ private fun <T> GlassSegmentedControl(
                             val position = lens.value - index
                             val jelly = (abs(lens.velocity) / SegmentedLensDefaults.JellySpeed)
                                 .coerceAtMost(1f) * SegmentedLensDefaults.JellyStretch
-                            val lensWidth = width * (1f + jelly)
-                            val lensHeight = height * (1f - jelly / 2f)
+                            val lensWidth = (width + growth * 2) * (1f + jelly)
+                            val lensHeight = (height + growth * 2) * (1f - jelly / 2f)
                             val lensLeft = (position + 0.5f) * width - lensWidth / 2f
                             val lensTop = (height - lensHeight) / 2f
 

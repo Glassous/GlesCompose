@@ -64,7 +64,7 @@ publishing {
         create<MavenPublication>("release") {
             groupId = "com.glassous"
             artifactId = "gles-ui"
-            version = "1.0.9"
+            version = "1.0.10"
             afterEvaluate { from(components["release"]) }
         }
     }

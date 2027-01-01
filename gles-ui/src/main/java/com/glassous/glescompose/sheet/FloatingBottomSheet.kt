@@ -79,6 +79,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -123,10 +125,10 @@ enum class FloatingSheetValue {
     /** 隐藏态（位于视口下方）。 */
     Hidden,
 
-    /** 半展开态（内容较高且未设置 `skipPartiallyExpanded` 时使用）。 */
+    /** 悬浮态，按内容高度显示并受初始高度上限约束。 */
     PartiallyExpanded,
 
-    /** 完全展开态（按内容自适应高度或触及顶部安全上限）。 */
+    /** 完全展开态，从顶部安全区下沿铺至屏幕底部。 */
     Expanded
 }
 
@@ -469,7 +471,7 @@ class FloatingBottomSheetState(
         onRequestExpand?.invoke()
     }
 
-    /** 停靠至半展开档位（当 `skipPartiallyExpanded == false` 且高度允许时有效）。 */
+    /** 回到初始悬浮高度，初始已贴顶的面板保持展开。 */
     suspend fun partialExpand() {
         onRequestPartialExpand?.invoke()
     }
@@ -503,6 +505,11 @@ class FloatingBottomSheetScope internal constructor(
         onDismissWithAnimation()
     }
 }
+
+internal val LocalSheetHeaderDrag = compositionLocalOf<Modifier> { Modifier }
+
+internal fun sheetStartsAtTop(heightPx: Float, limitPx: Float): Boolean =
+    heightPx > 0f && heightPx >= limitPx - 1f
 
 /** 当前悬浮面板顶部拖拽把手预留高度（供内部滚动列表做首屏避让，滚动时内容可穿透把手区）。 */
 val LocalFloatingSheetTopInset = compositionLocalOf { 0.dp }
@@ -789,8 +796,11 @@ private fun FloatingBottomSheetOverlay(
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availableWidth = maxWidth - startSafe - endSafe
-            val maxCardHeight = (maxHeight - topMargin - effectiveBottomMargin).coerceAtLeast(160.dp)
-            val partialCardHeight = (maxCardHeight * 0.70f).coerceAtLeast(180.dp)
+            val safeTop = maxOf(statusBarTop, cutoutTop)
+            val fullHeight = (maxHeight - safeTop).coerceAtLeast(0.dp)
+            val maxCardHeight = (maxHeight - topMargin - effectiveBottomMargin).coerceAtLeast(0.dp)
+            val floatingLimit = if (sheetState.skipPartiallyExpanded) maxCardHeight
+                else (maxCardHeight * 0.70f).coerceIn(minOf(180.dp, maxCardHeight), maxCardHeight)
 
             val isFullWidthFloating = !isTablet && availableWidth <= sheetMaxWidth + horizontalMargin * 2 + 16.dp
             val useConcentricBottom = isFullWidthFloating && !hasTallNavBar && !isImeVisible
@@ -808,28 +818,18 @@ private fun FloatingBottomSheetOverlay(
                 label = "sheetBottomCorner"
             )
             val topCorner = FloatingBottomSheetDefaults.TopCornerRadius
-            val resolvedShape = shape ?: RoundedCornerShape(
-                topStart = topCorner,
-                topEnd = topCorner,
-                bottomStart = animatedBottomCorner,
-                bottomEnd = animatedBottomCorner
-            )
-            val sheetMetrics = remember(topCorner, animatedBottomCorner) {
-                FloatingSheetConcentricMetrics(
-                    outerTopRadius = topCorner,
-                    outerBottomRadius = animatedBottomCorner
-                )
-            }
-
             // 布局测量与动画状态
             var sheetHeightPx by remember { mutableFloatStateOf(0f) }
             var entranceStarted by remember { mutableStateOf(false) }
             var isDismissing by remember { mutableStateOf(false) }
             var isDraggingSheet by remember { mutableStateOf(false) }
 
-            val initialExpandFraction = if (sheetState.skipPartiallyExpanded) 1f else 0f
+            // Measure the actual floating card before forcing a height, even for short content.
+            var floatingHeightPx by remember { mutableFloatStateOf(0f) }
+            var pinned by remember { mutableStateOf(false) }
+            val maxCardHeightPx = with(density) { maxCardHeight.toPx() }
             val expandAnimatable = remember {
-                Animatable(initialExpandFraction).apply {
+                Animatable(0f).apply {
                     updateBounds(lowerBound = 0f, upperBound = 1f)
                 }
             }
@@ -856,23 +856,25 @@ private fun FloatingBottomSheetOverlay(
             }
 
             val bottomMarginPx = with(density) { effectiveBottomMargin.toPx() }
-            val partialCardHeightPx = with(density) { partialCardHeight.toPx() }
-            val maxCardHeightPx = with(density) { maxCardHeight.toPx() }
-            val expandSpanPx = (maxCardHeightPx - partialCardHeightPx).coerceAtLeast(1f)
+            val progress = if (pinned) 1f else expandAnimatable.value
+            val hasPartialDetent = !pinned
+            val floatingHeight = with(density) { floatingHeightPx.toDp() }.coerceAtMost(floatingLimit)
+            val expandSpanPx = with(density) {
+                (fullHeight - floatingHeight - effectiveBottomMargin).toPx().coerceAtLeast(1f)
+            }
+            val cardWidth = lerp(minOf(sheetMaxWidth, maxWidth), maxWidth, progress)
+            val cardHeight = lerp(floatingHeight, fullHeight, progress)
+            val bottomCorner = animatedBottomCorner * (1f - progress)
+            val resolvedShape = if (shape != null && progress < 1f) shape else RoundedCornerShape(
+                topStart = topCorner, topEnd = topCorner,
+                bottomStart = bottomCorner, bottomEnd = bottomCorner
+            )
+            val sheetMetrics = remember(topCorner, bottomCorner) {
+                FloatingSheetConcentricMetrics(outerTopRadius = topCorner, outerBottomRadius = bottomCorner)
+            }
             val dismissFlingThreshold = with(density) { 500.dp.toPx() }
             val expandFlingThreshold = with(density) { (-440).dp.toPx() }
             val dismissVelocityMinOffsetPx = with(density) { 20.dp.toPx() }
-            // 当面板触及半展开高度上限或已经开始向上展开时，视为具备半展开/全展开两档
-            val hasPartialDetent = !sheetState.skipPartiallyExpanded &&
-                (sheetHeightPx >= partialCardHeightPx - 2f || expandAnimatable.value > 0.01f) &&
-                expandSpanPx > with(density) { 48.dp.toPx() }
-
-            val currentMaxCardHeight = if (sheetState.skipPartiallyExpanded) {
-                maxCardHeight
-            } else {
-                lerp(partialCardHeight, maxCardHeight, expandAnimatable.value.coerceIn(0f, 1f))
-            }
-
             val hiddenOffsetPx = (sheetHeightPx + bottomMarginPx + with(density) { 28.dp.toPx() }).coerceAtLeast(1f)
 
             suspend fun animateSheetOut(initialVelocity: Float = 0f) {
@@ -1152,37 +1154,73 @@ private fun FloatingBottomSheetOverlay(
                 coroutineScope.launch { applyVerticalDragDelta(delta) }
             }
 
+            fun startDrag() {
+                settleJob?.cancel()
+                isDraggingSheet = true
+            }
+            fun stopDrag(velocity: Float) {
+                isDraggingSheet = false
+                settleJob?.cancel()
+                settleJob = coroutineScope.launch {
+                    if (overdragAnimatable.value > 0f) {
+                        launch {
+                            overdragAnimatable.animateTo(0f, overdragRecoverySpec)
+                        }
+                    }
+                    val reachedEndpoint = hasPartialDetent && (
+                        (expandAnimatable.value == 1f && sheetState.currentValue != FloatingSheetValue.Expanded) ||
+                            (expandAnimatable.value == 0f && sheetState.currentValue == FloatingSheetValue.Expanded)
+                        )
+                    if (reachedEndpoint ||
+                        shouldSettleFloatingSheetDrag(
+                            curDismissOffset = dismissOffsetAnimatable.value,
+                            curExpand = expandAnimatable.value,
+                            velocityY = velocity,
+                            hasPartialDetent = hasPartialDetent,
+                            expandFlingThreshold = expandFlingThreshold
+                        )
+                    ) {
+                        settleAfterDrag(velocity)
+                    } else if (dismissOffsetAnimatable.value > 0f) {
+                        dismissOffsetAnimatable.snapTo(0f)
+                    }
+                }
+            }
             val handleDrag = Modifier.draggable(
                 state = draggableState,
                 orientation = Orientation.Vertical,
-                onDragStarted = {
-                    settleJob?.cancel()
-                    isDraggingSheet = true
-                },
-                onDragStopped = { velocity ->
-                    isDraggingSheet = false
-                    settleJob?.cancel()
-                    settleJob = coroutineScope.launch {
-                        if (overdragAnimatable.value > 0f) {
-                            launch {
-                                overdragAnimatable.animateTo(0f, overdragRecoverySpec)
-                            }
-                        }
-                        if (shouldSettleFloatingSheetDrag(
-                                curDismissOffset = dismissOffsetAnimatable.value,
-                                curExpand = expandAnimatable.value,
-                                velocityY = velocity,
-                                hasPartialDetent = hasPartialDetent,
-                                expandFlingThreshold = expandFlingThreshold
-                            )
-                        ) {
-                            settleAfterDrag(velocity)
-                        } else if (dismissOffsetAnimatable.value > 0f) {
-                            dismissOffsetAnimatable.snapTo(0f)
-                        }
-                    }
-                }
+                onDragStarted = { startDrag() },
+                onDragStopped = { stopDrag(it) }
             )
+            // Observe on the parent so the invisible grip never blocks taps on the first row.
+            val latestStop by rememberUpdatedState(::stopDrag)
+            val hiddenGrip = if (dragHandle != null) Modifier else Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (down.position.y > 32.dp.toPx()) return@awaitEachGesture
+                    val tracker = VelocityTracker()
+                    var travel = Offset.Zero
+                    var dragging = false
+                    tracker.addPosition(down.uptimeMillis, travel)
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                            .firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val delta = change.position - change.previousPosition
+                        travel += delta
+                        tracker.addPosition(change.uptimeMillis, travel)
+                        if (!dragging) {
+                            if (abs(travel.x) > viewConfiguration.touchSlop) return@awaitEachGesture
+                            if (abs(travel.y) <= viewConfiguration.touchSlop) continue
+                            dragging = true
+                            startDrag()
+                        }
+                        change.consume()
+                        draggableState.dispatchRawDelta(delta.y)
+                    }
+                    if (dragging) latestStop(tracker.calculateVelocity().y)
+                }
+            }
 
             // 遮罩随拖拽与预测性返回进度联动衰减
             val dragFadeFactor = if (hiddenOffsetPx > 1f) {
@@ -1224,14 +1262,21 @@ private fun FloatingBottomSheetOverlay(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(
-                            start = startSafe + horizontalMargin,
-                            end = endSafe + horizontalMargin,
-                            top = topMargin,
-                            bottom = effectiveBottomMargin
+                            start = (startSafe + horizontalMargin) * (1f - progress),
+                            end = (endSafe + horizontalMargin) * (1f - progress),
+                            top = lerp(topMargin, safeTop, progress),
+                            bottom = effectiveBottomMargin * (1f - progress)
                         )
-                        .widthIn(max = sheetMaxWidth)
+                        .widthIn(max = cardWidth)
                         .fillMaxWidth()
-                        .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                        .then(if (progress > 0f) Modifier.height(cardHeight) else Modifier.heightIn(max = floatingLimit))
+                        .onSizeChanged {
+                            sheetHeightPx = it.height.toFloat()
+                            if (progress == 0f) {
+                                floatingHeightPx = sheetHeightPx
+                                pinned = sheetStartsAtTop(sheetHeightPx, maxCardHeightPx)
+                            }
+                        }
                         .graphicsLayer {
                             alpha = if (entranceStarted) 1f else 0f
                             val p = backProgress.value
@@ -1240,20 +1285,20 @@ private fun FloatingBottomSheetOverlay(
                             } else 0f
                             val backScale = 1f - 0.10f * p
                             val dragScale = 1f - 0.025f * dragRatio
-                            val overdragScaleY = 1f + (dampedOverdragPx / (maxOverdragPx * 18f))
+                            val overdragScaleY = 1f + (1f - progress) * dampedOverdragPx / (maxOverdragPx * 18f)
                             scaleX = backScale * dragScale
                             scaleY = backScale * dragScale * overdragScaleY
                             transformOrigin = TransformOrigin(0.5f, 1f)
 
                             val edgeDir = if (backSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
                             translationX = edgeDir * with(density) { 14.dp.toPx() } * p
-                            translationY = dismissOffsetAnimatable.value - dampedOverdragPx +
+                            translationY = dismissOffsetAnimatable.value - dampedOverdragPx * (1f - progress) +
                                 with(density) { 26.dp.toPx() } * p
                             shadowElevation = if (entranceStarted) shadowPx * (1f - 0.4f * p) else 0f
                             this.shape = resolvedShape
                             clip = true
                         }
-                        .then(if (dragHandle == null) handleDrag else Modifier)
+                        .then(hiddenGrip)
                         // AndroidView can end a slow drag without dispatching a nested fling.
                         .pointerInput(nestedScrollConnection) {
                             awaitEachGesture {
@@ -1284,11 +1329,9 @@ private fun FloatingBottomSheetOverlay(
                         containerColor.copy(alpha = if (isDark) 0.70f else 0.74f)
                     }
                     Box(
-                        modifier = modifier
-                            .fillMaxWidth()
-                            .heightIn(max = currentMaxCardHeight)
+                        modifier = if (progress > 0f) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
                     ) {
-                        Box(
+                        if (progress < 1f) Box(
                             modifier = Modifier
                                 .matchParentSize()
                                 .glassSurface(
@@ -1303,8 +1346,14 @@ private fun FloatingBottomSheetOverlay(
                                     depthEffect = true,
                                 )
                         )
+                        val solidColor = if (containerColor == Color.Transparent) FloatingBottomSheetDefaults.containerColor else containerColor
+                        Box(Modifier.matchParentSize().background(solidColor.copy(alpha = progress)))
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = modifier.fillMaxWidth().padding(
+                                start = startSafe * progress,
+                                end = endSafe * progress,
+                                bottom = maxOf(navBarBottom, imeBottomDp) * progress
+                            ),
                             shape = resolvedShape,
                             color = Color.Transparent,
                             contentColor = contentColor
@@ -1313,7 +1362,8 @@ private fun FloatingBottomSheetOverlay(
                             CompositionLocalProvider(
                                 LocalFloatingSheetMetrics provides sheetMetrics,
                                 LocalFloatingSheetDragging provides isDraggingSheet,
-                                LocalFloatingSheetBackdrop provides if (liquidGlassEnabled) sheetExportedBackdrop else null,
+                                LocalFloatingSheetBackdrop provides if (liquidGlassEnabled && progress < 1f) sheetExportedBackdrop else null,
+                                LocalSheetHeaderDrag provides handleDrag,
                                 LocalFloatingSheetTopInset provides handleTopInset,
                                 LocalBottomContentInset provides 0.dp
                             ) {
