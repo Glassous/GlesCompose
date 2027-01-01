@@ -12,15 +12,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,9 +61,12 @@ import com.glassous.glescompose.glass.defaultTonalCardColor
 import com.glassous.glescompose.glass.glassSurface
 import com.glassous.glescompose.glass.isDarkSurface
 import com.glassous.glescompose.motion.GlesMotion
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+internal val LocalDialogActionBackdrop = compositionLocalOf<Backdrop?> { null }
 
 /** 液态玻璃弹窗配置参数。 */
 @Immutable
@@ -335,6 +336,7 @@ private fun LiquidGlassDialogOverlay(
                     CompositionLocalProvider(
                         LocalContentColor provides contentColor,
                         LocalLiquidGlassDialogDismiss provides { dismiss() },
+                        LocalDialogActionBackdrop provides if (liquidGlassEnabled && backdrop != null) exportedBackdrop else null,
                     ) {
                         Column(
                             modifier = Modifier
@@ -351,6 +353,7 @@ private fun LiquidGlassDialogOverlay(
 
 /**
  * 液态玻璃弹窗容器：在主窗口内录制根内容作为采样源，渲染半透明模糊折射玻璃卡片。
+ * 自定义按钮使用 [LiquidGlassDialogAction] 包裹。确认弹窗会自动为两个操作槽位添加胶囊。
  * 需要在根布局提供 [LocalRootBackdrop] 与 [LiquidGlassDialogHost]；未提供宿主时回退为系统 Dialog。
  */
 @Composable
@@ -378,7 +381,10 @@ fun LiquidGlassDialog(
                 color = containerColor,
                 contentColor = contentColor,
             ) {
-                CompositionLocalProvider(LocalLiquidGlassDialogDismiss provides onDismissRequest) {
+                CompositionLocalProvider(
+                    LocalLiquidGlassDialogDismiss provides onDismissRequest,
+                    LocalDialogActionBackdrop provides null,
+                ) {
                     Column(content = content)
                 }
             }
@@ -453,18 +459,17 @@ fun LiquidGlassAlertDialog(
                     }
                 }
             }
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (dismissButton != null) {
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-                        dismissButton()
+                        LiquidGlassDialogAction(content = dismissButton)
                     }
-                    Spacer(Modifier.width(8.dp))
                 }
-                confirmButton()
+                LiquidGlassDialogAction(content = confirmButton)
             }
         }
     }

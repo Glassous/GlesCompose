@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.glassous.glescompose.dialog.LiquidGlassAlertDialog
 import com.glassous.glescompose.dialog.LiquidGlassDialog
+import com.glassous.glescompose.dialog.LiquidGlassDialogAction
 import com.glassous.glescompose.dialog.LiquidGlassDialogHost
 import com.glassous.glescompose.dialog.LocalLiquidGlassDialogHost
 import com.glassous.glescompose.dialog.rememberLiquidGlassDialogHostState
@@ -130,6 +131,7 @@ import com.glassous.glescompose.panel.rememberChatPanelMotion
 import com.glassous.glescompose.sheet.FloatingBottomSheet
 import com.glassous.glescompose.sheet.FloatingBottomSheetDefaults
 import com.glassous.glescompose.sheet.FloatingBottomSheetHost
+import com.glassous.glescompose.sheet.FloatingBottomSheetProperties
 import com.glassous.glescompose.sheet.LocalFloatingBottomSheetHost
 import com.glassous.glescompose.sheet.FloatingBottomSheetScope
 import com.glassous.glescompose.sheet.FloatingBottomSheetState
@@ -310,11 +312,13 @@ fun DemoApp(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
                                 ) {
-                                    FilledTonalButton(
-                                        onClick = { showCustomDialog = false },
-                                        shapes = ButtonDefaults.shapes(),
-                                    ) {
-                                        Text("关闭")
+                                    LiquidGlassDialogAction {
+                                        FilledTonalButton(
+                                            onClick = { showCustomDialog = false },
+                                            shapes = ButtonDefaults.shapes(),
+                                        ) {
+                                            Text("关闭")
+                                        }
                                     }
                                 }
                             }
@@ -685,21 +689,36 @@ private fun ComponentsTab(
         FloatingBottomSheet(
             onDismissRequest = { sheetSample = null },
             sheetState = rememberFloatingBottomSheetState(skipPartiallyExpanded = tall),
+            properties = FloatingBottomSheetProperties(immersiveContent = !short),
             dragHandle = if (short) null else ({ FloatingBottomSheetDefaults.DragHandle() }),
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(top = handleTopInset)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    if (short) "从顶部空白处上拉" else if (tall) "已完全展开" else "上拉手柄完全展开",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (short) {
+            if (short) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("从顶部空白处上拉", style = MaterialTheme.typography.titleLarge)
                     Text("此面板隐藏了手柄。向上拖动顶部，观察背景、底边和两侧间距的变化。")
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                }
+            } else {
+                val bottomClearance = LocalBottomContentInset.current
+                val sheetColor = FloatingBottomSheetDefaults.containerColor
+                Box(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 20.dp, end = 20.dp,
+                            top = handleTopInset + 12.dp,
+                            bottom = bottomClearance + 16.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            Text(
+                                if (tall) "已完全展开" else "上拉手柄完全展开",
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        }
                         items(30) { index ->
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -710,6 +729,14 @@ private fun ComponentsTab(
                             }
                         }
                     }
+                    TopEdgeFeather(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(handleTopInset + 12.dp),
+                        color = sheetColor, maxAlpha = 0.70f,
+                    )
+                    BottomEdgeFeather(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomClearance + 16.dp),
+                        color = sheetColor, maxAlpha = 0.60f,
+                    )
                 }
             }
         }

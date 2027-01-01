@@ -508,6 +508,18 @@ class FloatingBottomSheetScope internal constructor(
 
 internal val LocalSheetHeaderDrag = compositionLocalOf<Modifier> { Modifier }
 
+// In immersive mode only the keyboard shrinks the viewport. The remaining
+// navigation clearance belongs to the last item, never to the whole list.
+internal fun sheetBottomInsets(
+    navigation: Dp,
+    ime: Dp,
+    progress: Float,
+    immersive: Boolean,
+): Pair<Dp, Dp> {
+    val viewport = if (immersive) ime else maxOf(navigation, ime)
+    return viewport * progress to (navigation - viewport).coerceAtLeast(0.dp) * progress
+}
+
 internal fun sheetStartsAtTop(heightPx: Float, limitPx: Float): Boolean =
     heightPx > 0f && heightPx >= limitPx - 1f
 
@@ -522,7 +534,9 @@ data class FloatingBottomSheetProperties(
     val dismissOnBackPress: Boolean = true,
     val dismissOnClickOutside: Boolean = true,
     val isAppearanceLightStatusBars: Boolean? = null,
-    val isAppearanceLightNavigationBars: Boolean? = null
+    val isAppearanceLightNavigationBars: Boolean? = null,
+    /** 让滚动内容绘制到导航栏下方。将 LocalBottomContentInset 加入列表的 contentPadding。 */
+    val immersiveContent: Boolean = false,
 )
 
 /**
@@ -1348,11 +1362,15 @@ private fun FloatingBottomSheetOverlay(
                         )
                         val solidColor = if (containerColor == Color.Transparent) FloatingBottomSheetDefaults.containerColor else containerColor
                         Box(Modifier.matchParentSize().background(solidColor.copy(alpha = progress)))
+                        val (bottomPadding, contentInset) = sheetBottomInsets(
+                            maxOf(navBarBottom, cutoutInsets.calculateBottomPadding()),
+                            imeBottomDp, progress, properties.immersiveContent,
+                        )
                         Surface(
                             modifier = modifier.fillMaxWidth().padding(
                                 start = startSafe * progress,
                                 end = endSafe * progress,
-                                bottom = maxOf(navBarBottom, imeBottomDp) * progress
+                                bottom = bottomPadding
                             ),
                             shape = resolvedShape,
                             color = Color.Transparent,
@@ -1365,7 +1383,7 @@ private fun FloatingBottomSheetOverlay(
                                 LocalFloatingSheetBackdrop provides if (liquidGlassEnabled && progress < 1f) sheetExportedBackdrop else null,
                                 LocalSheetHeaderDrag provides handleDrag,
                                 LocalFloatingSheetTopInset provides handleTopInset,
-                                LocalBottomContentInset provides 0.dp
+                                LocalBottomContentInset provides contentInset
                             ) {
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     val scope = remember(sheetMetrics, handleTopInset) {

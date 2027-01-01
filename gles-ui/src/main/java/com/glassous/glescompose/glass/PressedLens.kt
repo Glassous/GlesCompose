@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import kotlin.math.ceil
 
-internal enum class LensProfile(val shaderId: Int) { Label(0), Switch(1), Slider(2), Dock(3) }
+internal enum class LensProfile(val shaderId: Int) { Label(0), Switch(1), Slider(2), Dock(3), Dialog(4) }
 
 // Sample the composited track and its foreground once. A padded recording lets
 // the glass rim extend past the control without changing its layout or hit area.
@@ -132,7 +132,14 @@ half4 main(float2 p) {
     // Map each cross-section back into the original track. A larger
     // transverse sampling scale makes the visible track narrower, not wider.
     float2 unit = q / max(extent, float2(1.0));
-    if (profile == 1) {
+    if (profile == 4) {
+        // Refract only the outer band of the button, leaving glyphs and
+        // the original container color intact through the center.
+        float band = min(radius * 0.36, 8.0 * px);
+        if (inside > band) return base;
+        edge = 1.0 - smoothstep(0.0, band, inside);
+        offset = normal * power * edge * min(radius * 0.25, 6.0 * px);
+    } else if (profile == 1) {
         float neck = 1.0 - smoothstep(0.48, 1.0, abs(unit.x));
         offset = -power * q * float2(0.17, 0.33) * neck;
     } else if (profile == 2) {
@@ -152,7 +159,7 @@ half4 main(float2 p) {
     // boundary retain the center sample's coverage and premultiplied color.
     float coverage = min(red.a, min(middle.a, blue.a));
     half4 glass = half4(red.r, middle.g, blue.b, max(middle.a, max(red.a, blue.a)));
-    if (profile == 1 || profile == 2) {
+    if (profile == 1 || profile == 2 || profile == 4) {
         glass = mix(middle, half4(glass.rgb, middle.a), coverage * 0.38);
     }
     float rim = 1.0 - smoothstep(0.15, 1.05, abs(inside / px - 0.8));

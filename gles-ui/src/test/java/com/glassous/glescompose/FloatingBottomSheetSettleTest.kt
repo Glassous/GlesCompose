@@ -9,6 +9,7 @@ import com.glassous.glescompose.sheet.FloatingSheetValue
 import com.glassous.glescompose.sheet.resolveFloatingSheetSettleDecision
 import com.glassous.glescompose.sheet.shouldSettleFloatingSheetDrag
 import com.glassous.glescompose.sheet.sheetStartsAtTop
+import com.glassous.glescompose.sheet.sheetBottomInsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +17,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingBottomSheetSettleTest {
+    @Test
+    fun immersiveListReservesNavigationSpaceOnlyAfterItsLastItem() {
+        assertEquals(0.dp to 0.dp, sheetBottomInsets(24.dp, 0.dp, 0f, true))
+        assertEquals(0.dp to 12.dp, sheetBottomInsets(24.dp, 0.dp, 0.5f, true))
+        assertEquals(0.dp to 24.dp, sheetBottomInsets(24.dp, 0.dp, 1f, true))
+        assertEquals(24.dp to 0.dp, sheetBottomInsets(24.dp, 0.dp, 1f, false))
+        assertEquals(280.dp to 0.dp, sheetBottomInsets(24.dp, 280.dp, 1f, true))
+    }
+
     @Test
     fun `only a measured sheet at the safe limit skips the floating state`() {
         assertFalse(sheetStartsAtTop(0f, 0f))
