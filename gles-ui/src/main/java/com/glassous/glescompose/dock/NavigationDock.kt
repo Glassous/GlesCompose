@@ -118,9 +118,12 @@ import com.glassous.glescompose.glass.glassSurface
 import com.glassous.glescompose.glass.pressedLens
 import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.glescompose.motion.DockSpringSpec
-import com.glassous.glescompose.motion.lensLength
-import com.glassous.glescompose.motion.lensThickness
-import com.glassous.glescompose.motion.rememberLensStretch
+import com.glassous.glescompose.motion.dockLensLength
+import com.glassous.glescompose.motion.dockLensThickness
+import com.glassous.glescompose.motion.rememberDockSqueeze
+import com.glassous.glescompose.glass.LensProfile
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.glassous.glescompose.motion.LensLiftSpring
 import com.glassous.glescompose.motion.LensReleaseSpring
 import com.glassous.glescompose.motion.GlesMotion
@@ -575,7 +578,6 @@ fun NavigationDock(
     }
 
     val lens = rememberResettableSpring(selectedIndex.toFloat())
-    val deformation = rememberLensStretch(lens)
     val lift = rememberResettableSpring(0f)
     val swell = rememberResettableSpring(0f)
     val stretch = rememberResettableSpring(0f)
@@ -587,6 +589,10 @@ fun NavigationDock(
 
     var pressedIndex by remember { mutableStateOf<Int?>(null) }
     var dragging by remember { mutableStateOf(false) }
+    val deformation = rememberDockSqueeze(lens, dragging)
+    val leadingBackdrop = if (leadingAction != null && liquidGlassEnabled && android.os.Build.VERSION.SDK_INT >= 33) {
+        rememberLayerBackdrop()
+    } else null
 
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnSelected by rememberUpdatedState(onSelected)
@@ -708,7 +714,12 @@ fun NavigationDock(
                 .onGloballyPositioned { coordinates ->
                     dockTopInWindow[0] = coordinates.positionInWindow().y
                 }
-                .pressedLens(if (liquidGlassEnabled) lift.value else 0f) { size ->
+                .pressedLens(
+                    strength = if (liquidGlassEnabled) lift.value else 0f,
+                    profile = LensProfile.Dock,
+                    backdrop = rootBackdrop,
+                    adjacent = leadingBackdrop,
+                ) { size ->
                     val width = size.width - 2 * barPaddingPx
                     val height = size.height - 2 * barPaddingPx
                     val rect = if (vertical) {
@@ -1038,6 +1049,7 @@ fun NavigationDock(
                     verticalArrangement = Arrangement.spacedBy(NavigationDockDefaults.LeadingActionVerticalGap),
                 ) {
                     DockLeadingCircleButton(
+                        capture = if (leadingBackdrop != null) Modifier.layerBackdrop(leadingBackdrop) else Modifier,
                         action = leadingAction,
                         size = leadingCircleSize,
                         surfaceColor = dockSurfaceColor,
@@ -1056,6 +1068,7 @@ fun NavigationDock(
                     horizontalArrangement = Arrangement.spacedBy(NavigationDockDefaults.LeadingActionGap),
                 ) {
                     DockLeadingCircleButton(
+                        capture = if (leadingBackdrop != null) Modifier.layerBackdrop(leadingBackdrop) else Modifier,
                         action = leadingAction,
                         size = leadingCircleSize,
                         surfaceColor = dockSurfaceColor,
@@ -1081,6 +1094,7 @@ fun NavigationDock(
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun DockLeadingCircleButton(
+    capture: Modifier,
     action: NavigationDockLeadingAction,
     size: Dp,
     surfaceColor: Color,
@@ -1183,6 +1197,7 @@ private fun DockLeadingCircleButton(
             Box(
                 modifier = Modifier
                     .size(size)
+                    .then(capture)
                     .then(reportAnchorModifier)
                     .then(pulseGlowModifier)
                     .graphicsLayer {
@@ -1243,6 +1258,7 @@ private fun DockLeadingCircleButton(
             Box(
                 modifier = Modifier
                     .size(size)
+                    .then(capture)
                     .then(reportAnchorModifier)
                     .then(pulseGlowModifier)
                     .graphicsLayer {
@@ -1545,8 +1561,8 @@ private fun lensRect(
     heightPx: Float,
     lensGrowthPx: Float,
 ): LensRect {
-    val width = lensLength(extentPx, lensGrowthPx, liftValue, jelly)
-    val height = lensThickness(heightPx, lensGrowthPx, liftValue, jelly)
+    val width = dockLensLength(extentPx, lensGrowthPx, liftValue, jelly)
+    val height = dockLensThickness(heightPx, lensGrowthPx, liftValue, jelly)
     return LensRect(
         left = (position + 0.5f) * extentPx - width / 2f,
         top = (heightPx - height) / 2f,
@@ -1564,8 +1580,8 @@ private fun lensRectVertical(
     widthPx: Float,
     lensGrowthPx: Float,
 ): LensRect {
-    val height = lensLength(extentPx, lensGrowthPx, liftValue, jelly)
-    val width = lensThickness(widthPx, lensGrowthPx, liftValue, jelly)
+    val height = dockLensLength(extentPx, lensGrowthPx, liftValue, jelly)
+    val width = dockLensThickness(widthPx, lensGrowthPx, liftValue, jelly)
     return LensRect(
         left = (widthPx - width) / 2f,
         top = (position + 0.5f) * extentPx - height / 2f,

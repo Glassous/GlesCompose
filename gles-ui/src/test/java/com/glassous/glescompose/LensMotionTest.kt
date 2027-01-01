@@ -3,6 +3,9 @@ package com.glassous.glescompose
 import com.glassous.glescompose.motion.LensLiftSpring
 import com.glassous.glescompose.motion.LensReleaseSpring
 import com.glassous.glescompose.motion.ResettableSpring
+import com.glassous.glescompose.motion.dockLensLength
+import com.glassous.glescompose.motion.dockLensThickness
+import com.glassous.glescompose.motion.dockSqueeze
 import com.glassous.glescompose.motion.lensLength
 import com.glassous.glescompose.motion.lensStretchTarget
 import com.glassous.glescompose.motion.lensThickness
@@ -11,6 +14,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LensMotionTest {
+    @Test
+    fun dockHoldStaysCompactAndFollowsDragSpeed() {
+        val held = dockLensLength(64f, 10f, 1f, 0f)
+        assertEquals(80f, held, 0.01f)
+        assertEquals(60f, dockLensThickness(48f, 10f, 1f, 0f), 0.01f)
+        val fast = dockSqueeze(9f, 0.2f)
+        assertTrue(fast > dockSqueeze(1f, 0.025f))
+        assertEquals(fast, dockSqueeze(-9f, -0.2f), 0f)
+        assertTrue(dockLensLength(64f, 10f, 1f, fast) in 70f..79f)
+        assertTrue(dockLensThickness(48f, 10f, 1f, fast) > 60f)
+        assertEquals(64f, dockLensLength(64f, 10f, 0f, dockSqueeze(0f, 0f)), 0f)
+    }
+
+    @Test
+    fun dockDeformsOnReversalEvenWhenVelocityCrossesZero() {
+        assertTrue(dockSqueeze(0f, -0.15f) > dockSqueeze(0f, 0f))
+        assertTrue(dockSqueeze(500f, 2f) < 0.12f)
+    }
+
     @Test
     fun restAndPressUseDifferentAspectRatios() {
         assertEquals(80f, lensLength(80f, 10f, 0f, 0f), 0f)

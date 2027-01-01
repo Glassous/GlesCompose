@@ -4,21 +4,31 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
 import kotlin.math.ceil
 
-internal enum class LensProfile(val shaderId: Int) { Label(0), Switch(1), Slider(2) }
+internal enum class LensProfile(val shaderId: Int) { Label(0), Switch(1), Slider(2), Dock(3) }
 
 // Sample the composited track and its foreground once. A padded recording lets
 // the glass rim extend past the control without changing its layout or hit area.
@@ -26,32 +36,72 @@ internal enum class LensProfile(val shaderId: Int) { Label(0), Switch(1), Slider
 internal fun Modifier.pressedLens(
     strength: Float,
     profile: LensProfile = LensProfile.Label,
+    backdrop: Backdrop? = null,
+    adjacent: Backdrop? = null,
     bounds: (Size) -> Rect,
 ): Modifier {
     if (Build.VERSION.SDK_INT < 33) return this
     val layer = rememberGraphicsLayer()
     val shader = remember { lazy { RuntimeShader(PressedLensShader) } }
-    return drawWithContent {
+    val sampleScene = profile == LensProfile.Dock && (backdrop != null || adjacent != null)
+    val foreground = if (sampleScene) rememberGraphicsLayer() else null
+    val anchor = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val mask = remember { Path() }
+    val placed = if (sampleScene) onPlaced { anchor.value = it } else this
+    return placed.drawWithContent {
         if (strength <= 0.001f || size.isEmpty()) {
             drawContent()
             return@drawWithContent
         }
         val rect = bounds(size)
         // Reserve space for the stretched end caps, including at either end of a track.
-        val padX = ceil(maxOf(0f, -rect.left, rect.right - size.width)).toInt() + 2.dp.roundToPx()
-        val padY = ceil(maxOf(0f, -rect.top, rect.bottom - size.height)).toInt() + 2.dp.roundToPx()
+        val coords = anchor.value?.takeIf { sampleScene && it.isAttached }
+        val margin = if (coords != null) 16.dp.roundToPx() else 2.dp.roundToPx()
+        val padX = ceil(maxOf(0f, -rect.left, rect.right - size.width)).toInt() + margin
+        val padY = ceil(maxOf(0f, -rect.top, rect.bottom - size.height)).toInt() + margin
         val centerX = if (layoutDirection == LayoutDirection.Rtl) size.width - rect.center.x else rect.center.x
         val effect = shader.value
         effect.setFloatUniform("center", centerX + padX, rect.center.y + padY)
-        effect.setIntUniform("profile", profile.shaderId)
+        val activeProfile = if (profile == LensProfile.Dock && coords == null) LensProfile.Label else profile
+        effect.setIntUniform("profile", activeProfile.shaderId)
         effect.setFloatUniform("extent", rect.width / 2f, rect.height / 2f)
         effect.setFloatUniform("power", strength.coerceIn(0f, 1f))
         effect.setFloatUniform("px", density)
-        layer.record(size = IntSize(size.width.toInt() + 2 * padX, size.height.toInt() + 2 * padY)) {
-            translate(padX.toFloat(), padY.toFloat()) { this@drawWithContent.drawContent() }
+        val recordedSize = IntSize(size.width.toInt() + 2 * padX, size.height.toInt() + 2 * padY)
+        if (coords != null && foreground != null) {
+            // Record the dock only once. The second pass adds the actual page
+            // and adjacent action underneath it, including outside the bar.
+            foreground.record { this@drawWithContent.drawContent() }
+            drawLayer(foreground)
+            val origin = coords.localToWindow(Offset.Zero)
+            val span = coords.localToWindow(Offset(size.width, size.height)) - origin
+            val sx = size.width / span.x.coerceAtLeast(1f)
+            val sy = size.height / span.y.coerceAtLeast(1f)
+            layer.record(size = recordedSize) {
+                translate(padX.toFloat(), padY.toFloat()) {
+                    scale(sx, sy, pivot = Offset.Zero) {
+                        backdrop?.run { drawBackdrop(this@drawWithContent, coords, null) }
+                        adjacent?.run { drawBackdrop(this@drawWithContent, coords, null) }
+                    }
+                    drawLayer(foreground)
+                }
+            }
+            mask.reset()
+            val physical = rect.translate(Offset(centerX - rect.center.x, 0f))
+            mask.addRoundRect(RoundRect(physical, CornerRadius(physical.minDimension / 2f)))
+        } else {
+            layer.record(size = recordedSize) {
+                translate(padX.toFloat(), padY.toFloat()) { this@drawWithContent.drawContent() }
+            }
         }
         layer.renderEffect = RenderEffect.createRuntimeShaderEffect(effect, "source").asComposeRenderEffect()
-        translate(-padX.toFloat(), -padY.toFloat()) { drawLayer(layer) }
+        if (coords != null) {
+            clipPath(mask) {
+                translate(-padX.toFloat(), -padY.toFloat()) { drawLayer(layer) }
+            }
+        } else {
+            translate(-padX.toFloat(), -padY.toFloat()) { drawLayer(layer) }
+        }
     }
 }
 
@@ -79,18 +129,20 @@ half4 main(float2 p) {
     // Straight sections need less magnification than the rounded ends.
     float cap = extent.x >= extent.y ? abs(normal.x) : abs(normal.y);
     float2 offset = normal * (power * edge * radius * mix(0.16, 0.37, cap));
-    // A switch track almost fills the lens. Compress its image towards
-    // the axis, bending the ends back out. A thin slider needs the opposite:
-    // magnify the track and ticks through the core and taper back at the rim.
+    // Map each cross-section back into the original track. A larger
+    // transverse sampling scale makes the visible track narrower, not wider.
     float2 unit = q / max(extent, float2(1.0));
-    float x2 = unit.x * unit.x;
-    float core = smoothstep(0.0, 0.48 * radius, inside);
     if (profile == 1) {
-        float2 warp = q * float2(-0.26 + 0.38 * x2, -0.40 + 0.68 * x2);
-        offset = power * (warp * core + normal * radius * 0.21 * edge);
+        float neck = 1.0 - smoothstep(0.48, 1.0, abs(unit.x));
+        offset = -power * q * float2(0.17, 0.33) * neck;
     } else if (profile == 2) {
-        float2 warp = q * float2(0.30 - 0.16 * x2, 0.62 - 0.46 * x2);
-        offset = power * (warp * core + normal * radius * 0.24 * edge);
+        float neck = 1.0 - smoothstep(0.0, 1.0, abs(unit.x));
+        offset = -power * q * float2(0.24, 0.66) * neck;
+    } else if (profile == 3) {
+        // The outer bevel pulls nearby page details into the glass.
+        // Preserve the inward bend just inside it for icons and labels.
+        float outer = 1.0 - smoothstep(0.0, 0.23 * radius, inside);
+        offset -= normal * power * outer * (radius * mix(0.16, 0.37, cap) + min(10.0 * px, radius * 0.34));
     }
     float2 uv = p - offset;
     half4 middle = source.eval(uv);
@@ -100,14 +152,14 @@ half4 main(float2 p) {
     // boundary retain the center sample's coverage and premultiplied color.
     float coverage = min(red.a, min(middle.a, blue.a));
     half4 glass = half4(red.r, middle.g, blue.b, max(middle.a, max(red.a, blue.a)));
-    if (profile != 0) {
+    if (profile == 1 || profile == 2) {
         glass = mix(middle, half4(glass.rgb, middle.a), coverage * 0.38);
     }
     float rim = 1.0 - smoothstep(0.15, 1.05, abs(inside / px - 0.8));
     float outline = 1.0 - smoothstep(0.15, 0.85, abs(inside / px));
     float light = rim * (0.09 + 0.32 * normal.y * normal.y);
     float shade = 0.48 * outline + 0.17 * edge;
-    if (profile != 0) {
+    if (profile == 1 || profile == 2) {
         // Reflected light along both shoulders remains visible on a flat track.
         float shoulder = smoothstep(0.18, 0.9, abs(unit.y));
         light += (0.035 + 0.12 * shoulder) * (1.0 - edge);
