@@ -120,7 +120,8 @@ import com.glassous.glescompose.layout.isTabletDevice
 import com.glassous.glescompose.motion.DockSpringSpec
 import com.glassous.glescompose.motion.dockLensLength
 import com.glassous.glescompose.motion.dockLensThickness
-import com.glassous.glescompose.motion.rememberDockSqueeze
+import com.glassous.glescompose.motion.DockLensMotion
+import com.glassous.glescompose.motion.rememberDockLensMotion
 import com.glassous.glescompose.glass.LensProfile
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -589,7 +590,7 @@ fun NavigationDock(
 
     var pressedIndex by remember { mutableStateOf<Int?>(null) }
     var dragging by remember { mutableStateOf(false) }
-    val deformation = rememberDockSqueeze(lens, dragging)
+    val deformation = rememberDockLensMotion(lens, dragging)
     val leadingBackdrop = if (leadingAction != null && liquidGlassEnabled && android.os.Build.VERSION.SDK_INT >= 33) {
         rememberLayerBackdrop()
     } else null
@@ -723,9 +724,9 @@ fun NavigationDock(
                     val width = size.width - 2 * barPaddingPx
                     val height = size.height - 2 * barPaddingPx
                     val rect = if (vertical) {
-                        lensRectVertical(lens.value, deformation.value, lift.value, height / destinations.size, width, lensGrowthPx)
+                        lensRectVertical(lens.value + deformation.centerOffset, deformation.squeeze, lift.value, height / destinations.size, width, lensGrowthPx)
                     } else {
-                        lensRect(lens.value, deformation.value, lift.value, width / destinations.size, height, lensGrowthPx)
+                        lensRect(lens.value + deformation.centerOffset, deformation.squeeze, lift.value, width / destinations.size, height, lensGrowthPx)
                     }
                     val x = rect.left + barPaddingPx
                     val y = rect.top + barPaddingPx
@@ -1351,7 +1352,7 @@ private fun DockItem(
     selected: Boolean,
     lens: ResettableSpring,
     lift: ResettableSpring,
-    deformation: ResettableSpring,
+    deformation: DockLensMotion,
     collapse: ResettableSpring,
     lensGrowthPx: Float,
     contentColor: Color,
@@ -1379,11 +1380,11 @@ private fun DockItem(
                     drawContent()
                     return@drawWithContent
                 }
-                val position = lens.value - index
+                val position = lens.value + deformation.centerOffset - index
                 val rect = if (vertical) {
                     lensRectVertical(
                         position = position,
-                        jelly = deformation.value,
+                        jelly = deformation.squeeze,
                         liftValue = lift.value,
                         extentPx = height,
                         widthPx = width,
@@ -1392,7 +1393,7 @@ private fun DockItem(
                 } else {
                     lensRect(
                         position = position,
-                        jelly = deformation.value,
+                        jelly = deformation.squeeze,
                         liftValue = lift.value,
                         extentPx = width,
                         heightPx = height,
@@ -1594,15 +1595,15 @@ private fun lensRectVertical(
 private fun Modifier.lensRectPlacement(
     lens: ResettableSpring,
     lift: ResettableSpring,
-    deformation: ResettableSpring,
+    deformation: DockLensMotion,
     extentPx: Float,
     lensGrowthPx: Float,
     vertical: Boolean,
 ): Modifier = layout { measurable, constraints ->
     val rect = if (vertical) {
         lensRectVertical(
-            position = lens.value,
-            jelly = deformation.value,
+            position = lens.value + deformation.centerOffset,
+            jelly = deformation.squeeze,
             liftValue = lift.value,
             extentPx = extentPx,
             widthPx = constraints.maxWidth.toFloat(),
@@ -1610,8 +1611,8 @@ private fun Modifier.lensRectPlacement(
         )
     } else {
         lensRect(
-            position = lens.value,
-            jelly = deformation.value,
+            position = lens.value + deformation.centerOffset,
+            jelly = deformation.squeeze,
             liftValue = lift.value,
             extentPx = extentPx,
             heightPx = constraints.maxHeight.toFloat(),
